@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fetch–Decode–Execute Cycle Simulator (CISC / RISC)</title>
+<style>
+:root{--bg:#eef2f7;--panel:#fff;--line:#d5dbe5;--text:#1d2533;--muted:#667085;--accent:#2563eb;--hl:#f59e0b;
+  --ca:#2563eb;--cd:#16a34a;--cc:#dc2626;--ci:#7c3aed}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:#1e293b;color:#fff;height:50px}
+header h1{font-size:17px;margin:0;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .lbl{font-size:12px;color:#cbd5e1}
+.seg{display:inline-flex;border:1px solid #94a3b8;border-radius:8px;overflow:hidden;flex-shrink:0}
+.seg button{border:0;background:transparent;color:inherit;padding:5px 11px;cursor:pointer;font:inherit;font-size:13px}
+.seg button+button{border-left:1px solid #94a3b8}
+.seg button.on{background:var(--accent);color:#fff}
+.card .seg{border-color:#cbd5e1}.card .seg button+button{border-left-color:#cbd5e1}
+main{display:grid;grid-template-columns:340px minmax(0,1fr) 330px;gap:10px;padding:10px;height:calc(100vh - 50px)}
+.col{overflow:auto;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0}
+.col>.card{flex-shrink:0}
+.col>.card.diag{flex-shrink:1}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+.hint{font-size:12px;color:var(--muted);margin:8px 0 0;line-height:1.45}
+.hint code,.isa code{font-family:Consolas,"Cascadia Mono",monospace;color:#0f172a}
+.isa{font-size:12px;margin:8px 0 0;padding:0;list-style:none;line-height:1.55}
+.isa li{display:flex;gap:6px}.isa li code{min-width:118px;display:inline-block}
+select,input[type=number]{font:inherit;font-size:13px;padding:3px 4px;border:1px solid #cbd5e1;border-radius:6px;background:#fff}
+input[type=number]{width:62px}
+button.btn{font:inherit;font-size:13px;padding:6px 12px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;cursor:pointer}
+button.btn:hover{background:#f1f5f9}
+button.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.btn.primary:hover{background:#1d4ed8}
+button.btn:disabled{opacity:.45;cursor:default}
+.prow{display:flex;align-items:center;gap:3px;margin-bottom:5px;flex-wrap:nowrap;font-family:Consolas,monospace;font-size:12px}
+.prow .paddr{width:26px;text-align:right;color:var(--muted);font-size:12px;margin-right:2px}
+.prow select{padding:2px 1px;font-size:12px}
+.prow input[type=number]{width:46px;font-size:12px;padding:2px 3px}
+.prow .del{border:0;background:none;color:#94a3b8;cursor:pointer;font-size:14px;margin-left:auto}
+.prow .del:hover{color:#dc2626}
+.dgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px 10px;font-size:12px}
+.dgrid label{display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:Consolas,monospace}
+.sub{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 6px}
+.chk{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:13px;cursor:pointer}
+/* center */
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.controls .counter{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.controls input[type=range]{width:110px}
+.desc{min-height:118px}
+.stagebar{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+.chip{font-size:12px;padding:3px 9px;border-radius:12px;background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0}
+.chip.on{background:var(--hl);color:#fff;border-color:var(--hl);font-weight:600}
+.chip.done{background:#fef3c7;color:#92400e;border-color:#fde68a}
+#stTitle{margin:0 0 4px;font-size:16px}
+#stText{line-height:1.5;font-size:14px}
+#stText b{color:#0f172a}
+.plist{margin:2px 0 0;padding:0;list-style:none}
+.plist li{margin:1px 0}
+.plist .sg{display:inline-block;width:42px;color:#475569}
+.tg{display:inline-block;color:#fff;border-radius:4px;padding:0 5px;font-size:12px;font-weight:600}
+.fld{display:inline-block;margin-right:3px;font-family:Consolas,monospace;font-size:12px;background:#f1f5f9;border-radius:4px;padding:0 3px}
+.fld i{font-style:normal;color:#7c3aed;margin-right:3px;font-size:11px}
+.diag{flex:1;min-height:470px;display:flex;flex-direction:column;padding:6px}
+.diag svg{flex:1;width:100%;min-height:0}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);padding:2px 6px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:18px;height:4px;border-radius:2px;background:var(--c);margin-right:5px;vertical-align:middle}
+/* svg */
+svg text{font-family:"Segoe UI",Arial,sans-serif}
+.box{stroke:#4b8f9b;stroke-width:1.5}
+.wire{fill:none;stroke:#111}
+.flow{fill:none;stroke:transparent;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.flow.on{stroke:var(--fc);stroke-dasharray:12 9;animation:march .55s linear infinite;opacity:.95}
+@keyframes march{to{stroke-dashoffset:-21}}
+.el .shape{transition:fill .25s,stroke .2s}
+.el.hl .shape{stroke:var(--hc,#f59e0b)!important;filter:drop-shadow(0 0 5px var(--hc,#f59e0b))}
+.cisc .el.hl .shape{stroke-width:3.5}
+.risc .el.hl .shape{stroke-width:7}
+.el.hdr .shape{fill:transparent;stroke:none}
+.el.hdr.hl .shape{fill:color-mix(in srgb,var(--hc) 16%,transparent);stroke:none!important;filter:none}
+.el.chg .shape{animation:chg 1.4s ease-out}
+@keyframes chg{0%{fill:#4ade80}100%{}}
+.el.chg .val{fill:#15803d;font-weight:700}
+.lbl{fill:#111}
+.val{font-family:Consolas,"Cascadia Mono",monospace;fill:#0f172a}
+.cisc .val{font-size:18px}
+.cisc .lbl{font-size:15px}
+.risc .lbl{font-size:26px}
+.ramrow .shape{fill:#e0fbff;stroke:#7fb7c0;stroke-width:1}
+.ramrow.prog .shape{fill:#eef7ff}
+.ramrow text{font-family:Consolas,monospace;font-size:13px;fill:#0f172a}
+.ramrow.sel .shape{fill:#fde68a;stroke:#d97706;stroke-width:2}
+.ramrow.read .shape{fill:#bbf7d0;stroke:#16a34a;stroke-width:2}
+.ramrow.write .shape{fill:#fecaca;stroke:#dc2626;stroke-width:2}
+.ramrow.pc .addr{font-weight:700}
+.bus .shape{fill:#c4f4fb;stroke:#6aaab5;stroke-width:1}
+.bus.hl .shape{fill:color-mix(in srgb,var(--hc) 30%,#fff)}
+.bus text{font-size:13px;fill:#334155}
+.tok rect{stroke:#fff;stroke-width:1.5}
+.tok text{fill:#fff;font-family:Consolas,monospace;font-weight:700;dominant-baseline:central;text-anchor:middle}
+.cisc .tok text{font-size:13px}
+.risc .tok text{font-size:24px}
+.risc .wlbl{font-size:24px;fill:#111}
+.risc .stgN{font-size:34px;fill:#111}
+.risc .stgA{font-size:46px;fill:#111}
+.risc .tagt{font-size:24px;font-weight:700;font-family:Consolas,monospace}
+/* right panels */
+.busrow{display:grid;grid-template-columns:96px 1fr;gap:2px 8px;align-items:center;padding:5px 8px;border-radius:7px;border:1px solid #e2e8f0;margin-bottom:5px;border-left:5px solid #cbd5e1;font-size:12px}
+.busrow.on{border-left-color:var(--bc);background:color-mix(in srgb,var(--bc) 8%,#fff)}
+.busrow .bn{font-weight:600}
+.busrow .bv{font-family:Consolas,monospace;font-size:13px;word-break:break-all}
+.busrow .bd{grid-column:2;color:var(--muted);font-size:11px}
+.busgrp{font-size:11px;font-weight:600;color:var(--muted);margin:6px 0 4px;text-transform:uppercase}
+table.st{width:100%;border-collapse:collapse;font-size:12px}
+table.st td,table.st th{padding:2px 6px;border-bottom:1px solid #eef2f7;text-align:left}
+table.st th{color:var(--muted);font-weight:600}
+table.st td.m{font-family:Consolas,monospace}
+table.st tr.rd td{background:#dbeafe}
+table.st tr.wr td{background:#bbf7d0;font-weight:700}
+table.st tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--rc,#f59e0b)}
+#log{position:relative;margin:0;padding:0;list-style:none;font-size:12px;max-height:300px;overflow:auto}
+#log li{padding:2px 6px;border-radius:5px;cursor:pointer;display:flex;gap:6px}
+#log li:hover{background:#f1f5f9}
+#log li.cur{background:#fef3c7;font-weight:600}
+#log li .n{color:var(--muted);min-width:26px;text-align:right;font-variant-numeric:tabular-nums}
+.gl{font-size:12px;margin:0;padding-left:0;list-style:none;line-height:1.55}
+.gl b{display:inline-block;min-width:62px}
+/* pipeline chart */
+#chartWrap{overflow:auto}
+table.pc{border-collapse:collapse;font-size:12px}
+table.pc th,table.pc td{border:1px solid #e2e8f0;padding:2px 4px;text-align:center;min-width:38px;height:22px}
+table.pc th.curc{background:#fef3c7}
+table.pc td.lab,table.pc th.lab{text-align:left;white-space:nowrap;font-family:Consolas,monospace;min-width:190px;position:sticky;left:0;background:#fff;z-index:1;box-shadow:1px 0 0 #e2e8f0}
+table.pc td.s-IF{background:#dbeafe}table.pc td.s-ID{background:#dcfce7}table.pc td.s-EX{background:#fef3c7}
+table.pc td.s-MEM{background:#fee2e2}table.pc td.s-WB{background:#ede9fe}
+table.pc td.stall{background:repeating-linear-gradient(45deg,#fff,#fff 4px,#e2e8f0 4px,#e2e8f0 8px);color:#64748b}
+table.pc td.flush{background:#f1f5f9;color:#94a3b8;text-decoration:line-through}
+table.pc td.curc{outline:2px solid #f59e0b;outline-offset:-2px}
+.tip{position:fixed;pointer-events:none;background:#0f172a;color:#fff;font-size:12px;padding:5px 8px;border-radius:6px;max-width:300px;z-index:50;display:none;line-height:1.4}
+.hidden{display:none!important}
+@media (max-width:1150px){main{grid-template-columns:1fr;height:auto}.col{overflow:visible}.diag{min-height:520px}}
+kbd{font-family:Consolas,monospace;font-size:11px;border:1px solid #cbd5e1;border-bottom-width:2px;border-radius:4px;padding:0 4px;background:#f8fafc}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title"></h1>
+  <span class="lbl" data-i18n="numbers"></span>
+  <div class="seg" id="fmtSeg"><button data-v="dec">DEC</button><button data-v="hex">HEX</button><button data-v="bin">BIN</button></div>
+  <div class="seg" id="langSeg"><button data-v="en">EN</button><button data-v="ru">RU</button></div>
+</header>
+<main>
+  <!-- LEFT -->
+  <div class="col">
+    <div class="card">
+      <h3 data-i18n="cpu"></h3>
+      <div class="seg" id="cpuSeg"><button data-v="cisc">CISC</button><button data-v="risc">RISC (MIPS)</button></div>
+      <p class="hint" id="cpuHint"></p>
+      <label class="chk" id="pipeWrap"><input type="checkbox" id="pipeChk"> <span data-i18n="pipeline"></span></label>
+    </div>
+    <div class="card">
+      <h3 data-i18n="preset"></h3>
+      <select id="presetSel" style="width:100%"></select>
+    </div>
+    <div class="card">
+      <h3 data-i18n="program"></h3>
+      <div id="progList"></div>
+      <button class="btn" id="addBtn" data-i18n="addInstr"></button>
+      <ul class="isa" id="isaList"></ul>
+    </div>
+    <div class="card">
+      <h3 id="dataTitle"></h3>
+      <div id="dataEd"></div>
+      <p class="hint" data-i18n="autoReload"></p>
+    </div>
+  </div>
+  <!-- CENTER -->
+  <div class="col">
+    <div class="card controls">
+      <button class="btn" id="bReset">⏮ <span data-i18n="reset"></span></button>
+      <button class="btn" id="bBack">◀ <span data-i18n="back"></span></button>
+      <button class="btn primary" id="bStep"><span data-i18n="step"></span> ▶</button>
+      <button class="btn" id="bPlay"></button>
+      <span class="lbl" data-i18n="speed" style="font-size:13px;color:var(--muted)"></span>
+      <input type="range" id="speed" min="1" max="5" value="3">
+      <span class="counter" id="counter"></span>
+    </div>
+    <div class="card desc">
+      <div class="stagebar" id="stageBar"></div>
+      <h2 id="stTitle"></h2>
+      <div id="stText"></div>
+    </div>
+    <div class="card diag">
+      <svg id="svg" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="card" id="chartCard">
+      <h3 data-i18n="pipeChart"></h3>
+      <div id="chartWrap"></div>
+      <div class="legend" id="chartLegend"></div>
+    </div>
+  </div>
+  <!-- RIGHT -->
+  <div class="col">
+    <div class="card"><h3 id="busTitle"></h3><div id="busMon"></div></div>
+    <div class="card" id="regCard"><h3 data-i18n="regFile"></h3><table class="st" id="regTbl"></table></div>
+    <div class="card" id="dmemCard"><h3 data-i18n="dataMem"></h3><table class="st" id="dmemTbl"></table></div>
+    <div class="card" id="imemCard"><h3 data-i18n="instrMem"></h3><table class="st" id="imemTbl"></table></div>
+    <div class="card" id="glossCard"><h3 data-i18n="glossary"></h3><ul class="gl" id="gloss"></ul></div>
+    <div class="card"><h3 data-i18n="log"></h3><ol id="log"></ol></div>
+    <p class="hint" style="margin:0 4px" id="kbdHint"></p>
+  </div>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+'use strict';
+/* ============================================================
+   Helpers
+   ============================================================ */
+const NS = 'http://www.w3.org/2000/svg';
+const $ = s => document.querySelector(s);
+const L = (en, ru) => ({ en, ru });
+const clone = o => JSON.parse(JSON.stringify(o));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+const S = {
+  lang: (() => { try { return localStorage.getItem('fde.lang') || 'en'; } catch (e) { return 'en'; } })(),
+  fmt: 'dec', cpu: 'cisc', pipe: false, speed: 3,
+  prog: { cisc: [], risc: [] }, data: { cisc: [], risc: null }, preset: { cisc: 0, risc: 0 },
+  steps: [], idx: 0, playing: false, pipeInst: []
+};
+const tr = o => (o == null ? '' : typeof o === 'string' ? o : (o[S.lang] ?? o.en));
+
+/* number tokens: values are embedded in texts as ⟦n|bits|signed⟧ and formatted at render time */
+const V = (n, bits = 8, signed = 1) => `⟦${n}|${bits}|${signed}⟧`;
+const A4 = n => V(n, 4, 0);       // CISC address (4 bit)
+const D8 = n => V(n, 8, 1);       // CISC data (8 bit, two's complement)
+const A32 = n => V(n, 32, 0);     // MIPS address
+const D32 = n => V(n, 32, 1);     // MIPS data
+function fmtNum(n, bits, signed) {
+  const m = 2 ** bits; const u = ((n % m) + m) % m;
+  if (S.fmt === 'dec') return String(signed && u >= m / 2 ? u - m : u);
+  const width = bits === 32 ? (u <= 0xFF ? 8 : u <= 0xFFFF ? 16 : 32) : bits;
+  if (S.fmt === 'hex') return '0x' + u.toString(16).toUpperCase().padStart(Math.ceil(width / 4), '0');
+  return u.toString(2).padStart(width, '0').replace(/(\d{4})(?=\d)/g, '$1 ');
+}
+const fmtTokens = s => String(s ?? '').replace(/⟦(-?\d+)\|(\d+)\|([01])⟧/g, (_, n, b, sg) => fmtNum(+n, +b, sg === '1'));
+const toS8 = u => (u & 255) >= 128 ? (u & 255) - 256 : (u & 255);
+const bin = (v, n) => ((v >>> 0) % (2 ** n)).toString(2).padStart(n, '0');
+const bin8 = w => bin(w, 8).replace(/(\d{4})(?=\d)/, '$1 ');
+const hex32 = w => '0x' + (w >>> 0).toString(16).toUpperCase().padStart(8, '0');
+
+const TYPE_COL = { a: '#2563eb', d: '#16a34a', c: '#dc2626', i: '#7c3aed' };
+const INST_COL = ['#2563eb', '#ea580c', '#059669', '#c026d3', '#b45309'];
+const HL = '#f59e0b';
+
+/* ============================================================
+   Interface texts
+   ============================================================ */
+const I = {
+  title: L('Fetch–Decode–Execute Cycle Simulator', 'Симулятор цикла «выборка – декодирование – исполнение»'),
+  numbers: L('Numbers:', 'Числа:'),
+  cpu: L('Processor', 'Процессор'),
+  hintCisc: L('CISC accumulator machine (von Neumann): instructions and data share one RAM and travel over the system bus (address, data and control buses).',
+    'CISC-процессор с аккумулятором (архитектура фон Неймана): инструкции и данные хранятся в одной RAM и передаются по системной шине (шины адреса, данных и управления).'),
+  hintRisc: L('RISC MIPS processor with 5 stages: IF → ID → EX → MEM → WB. Separate instruction and data memories, PC grows by 4.',
+    'RISC-процессор MIPS с 5 стадиями: IF → ID → EX → MEM → WB. Отдельные память инструкций и память данных, PC увеличивается на 4.'),
+  pipeline: L('Pipelined mode (one step = one clock cycle)', 'Конвейерный режим (один шаг = один такт)'),
+  preset: L('Example program', 'Пример программы'),
+  program: L('Program (up to 6 instructions)', 'Программа (до 6 инструкций)'),
+  addInstr: L('+ Add instruction', '+ Добавить инструкцию'),
+  dataCisc: L('Data in RAM (cells 8–15)', 'Данные в RAM (ячейки 8–15)'),
+  dataRisc: L('Data memory and registers', 'Память данных и регистры'),
+  dataMem: L('Data memory', 'Память данных'),
+  instrMem: L('Instruction memory', 'Память инструкций'),
+  regsInit: L('Initial register values', 'Начальные значения регистров'),
+  autoReload: L('Any change reloads the program and resets the simulation to step 0.', 'Любое изменение перезагружает программу и сбрасывает симуляцию к шагу 0.'),
+  reset: L('Reset', 'Сброс'), back: L('Back', 'Назад'), step: L('Step', 'Шаг'),
+  play: L('▶▶ Play', '▶▶ Авто'), pause: L('⏸ Pause', '⏸ Пауза'), speed: L('Speed', 'Скорость'),
+  stepOf: L('Step', 'Шаг'), of: L('of', 'из'),
+  busCisc: L('System bus  CPU ↔ RAM', 'Системная шина  CPU ↔ RAM'),
+  busRisc: L('Memory buses  CPU ↔ memory', 'Шины памяти  CPU ↔ память'),
+  addrBus: L('Address bus', 'Шина адреса'), dataBus: L('Data bus', 'Шина данных'), ctrlBus: L('Control bus', 'Шина управления'),
+  imemIf: L('Instruction memory interface (IF)', 'Интерфейс памяти инструкций (IF)'),
+  dmemIf: L('Data memory interface (MEM)', 'Интерфейс памяти данных (MEM)'),
+  instr: L('Instruction', 'Инструкция'), wdata: L('Write data', 'Данные записи'), rdata: L('Read data', 'Прочитанные данные'), control: L('Control', 'Управление'),
+  idle: L('idle', 'не используется'),
+  cpu2ram: L('CPU → RAM', 'CPU → RAM'), ram2cpu: L('RAM → CPU', 'RAM → CPU'),
+  cpu2mem: L('CPU → memory', 'CPU → память'), mem2cpu: L('memory → CPU', 'память → CPU'),
+  regFile: L('Register file', 'Регистровый файл'),
+  glossary: L('Abbreviations', 'Сокращения'),
+  log: L('Step log (click to jump)', 'Журнал шагов (щелчок — переход)'),
+  pipeChart: L('Pipeline diagram (instructions × clock cycles)', 'Диаграмма конвейера (инструкции × такты)'),
+  cycle: L('Cycle', 'Такт'),
+  stall: L('stall', 'простой'), flush: L('flushed', 'сброшена'), bubble: L('bubble', 'пузырь'),
+  legA: L('address', 'адрес'), legD: L('data', 'данные'), legC: L('control signal', 'управляющий сигнал'), legI: L('instruction field / register no.', 'поле инструкции / номер регистра'),
+  legPipe: L('Colours = different instructions in the pipeline', 'Цвета = разные инструкции в конвейере'),
+  kbd: L('Keys: <kbd>→</kbd> step, <kbd>←</kbd> back, <kbd>Space</kbd> play/pause, <kbd>Home</kbd> reset. Hover over a block to see its name.',
+    'Клавиши: <kbd>→</kbd> шаг, <kbd>←</kbd> назад, <kbd>Пробел</kbd> авто/пауза, <kbd>Home</kbd> сброс. Наведите курсор на блок, чтобы увидеть его название.'),
+  addr: L('Address', 'Адрес'), data: L('Data', 'Данные'), value: L('Value', 'Значение'), no: L('No.', '№'), reg: L('Register', 'Регистр'),
+  decoder: L('Decoder', 'Дешифратор'), opcode: L('opcode', 'код оп.'), operand: L('operand', 'операнд'),
+  st_fetch: L('Fetch instruction', 'Выборка инструкции'), st_decode: L('Decode', 'Декодирование'), st_operand: L('Fetch operand', 'Выборка операнда'),
+  st_execute: L('Execute', 'Исполнение'), st_store: L('Store', 'Запись результата'),
+  st_IF: L('IF · Instruction Fetch', 'IF · Выборка'), st_ID: L('ID · Decode', 'ID · Декодирование'), st_EX: L('EX · Execute', 'EX · Исполнение'),
+  st_MEM: L('MEM · Memory', 'MEM · Память'), st_WB: L('WB · Write Back', 'WB · Запись'),
+  progArea: L('program', 'программа'), dataArea: L('data', 'данные'),
+};
+const ISA = {
+  cisc: [['LOAD a', 'ACC ← RAM[a]'], ['STORE a', 'RAM[a] ← ACC'], ['ADD a', 'ACC ← ACC + RAM[a]'], ['SUB a', 'ACC ← ACC − RAM[a]'],
+    ['JUMP a', 'PC ← a'], ['JZ a', L('if Z = 1: PC ← a', 'если Z = 1: PC ← a')], ['HALT', L('stop', 'останов')]],
+  ciscNote: L('Instruction word = 8 bits: 4-bit opcode + 4-bit address. Data: 8-bit signed (−128…127).',
+    'Слово инструкции = 8 бит: 4 бита кода операции + 4 бита адреса. Данные: 8 бит со знаком (−128…127).'),
+  risc: [['add rd, rs, rt', 'rd ← rs + rt'], ['sub rd, rs, rt', 'rd ← rs − rt'], ['addi rt, rs, imm', 'rt ← rs + imm'],
+    ['lw rt, off(rs)', 'rt ← Mem[rs + off]'], ['sw rt, off(rs)', 'Mem[rs + off] ← rt'], ['beq rs, rt, off', L('if rs = rt: PC ← PC + 4 + off×4', 'если rs = rt: PC ← PC + 4 + off×4')]],
+  riscNote: L('32-bit MIPS encoding. Data addresses: 0–28, multiples of 4. $zero is always 0.',
+    '32-битное кодирование MIPS. Адреса данных: 0–28, кратные 4. $zero всегда равен 0.'),
+};
+const GLOSS = [
+  ['ACC', L('Accumulator', 'Аккумулятор')], ['ALU', L('Arithmetic and logic unit', 'Арифметико-логическое устройство')],
+  ['CIR', L('Current instruction register', 'Регистр текущей инструкции')], ['CPU', L('Central processing unit', 'Центральный процессор')],
+  ['CU', L('Control unit', 'Устройство управления')], ['GPRs', L('General-purpose registers', 'Регистры общего назначения')],
+  ['MAR', L('Memory address register', 'Регистр адреса памяти')], ['MBR', L('Memory buffer register', 'Регистр буфера памяти')],
+  ['MDR', L('Memory data register', 'Регистр данных памяти')], ['PC', L('Program counter', 'Счётчик команд')],
+  ['RAM', L('Random-access memory', 'Оперативная память')], ['SR', L('Status register', 'Регистр состояния')],
+];
+const GLOSS_R = [
+  ['IF', L('Instruction Fetch', 'Выборка инструкции')], ['ID', L('Instruction Decode / Register Fetch', 'Декодирование / чтение регистров')],
+  ['EX', L('Execute / Address calculation', 'Исполнение / вычисление адреса')], ['MEM', L('Memory Access', 'Доступ к памяти')],
+  ['WB', L('Write Back', 'Обратная запись')], ['IR', L('Instruction register', 'Регистр инструкции')],
+  ['IF/ID…', L('Pipeline registers between stages', 'Конвейерные регистры между стадиями')], ['MUX', L('Multiplexer (selector)', 'Мультиплексор (селектор)')],
+  ['Imm', L('Immediate (constant in the instruction)', 'Непосредственное значение (константа в инструкции)')],
+  ['RAW', L('Read-after-write data hazard', 'Конфликт по данным «чтение после записи»')],
+];
+const TIPS = {
+  CPU: L('Central processing unit', 'Центральный процессор (CPU)'),
+  PC: L('Program counter — holds the address of the next instruction', 'Счётчик команд (PC) — хранит адрес следующей инструкции'),
+  MAR: L('Memory address register — the address for a memory access; connected to the address bus', 'Регистр адреса памяти (MAR) — адрес для обращения к памяти; подключён к шине адреса'),
+  MDR: L('Memory buffer / data register — data read from or written to memory; connected to the data bus', 'Регистр буфера/данных памяти (MBR/MDR) — данные, читаемые из памяти или записываемые в неё; подключён к шине данных'),
+  CIR: L('Current instruction register — holds the instruction being decoded and executed', 'Регистр текущей инструкции (CIR) — хранит декодируемую и исполняемую инструкцию'),
+  ACC: L('Accumulator — stores the results of calculations', 'Аккумулятор (ACC) — хранит результаты вычислений'),
+  SR: L('Status register — flags Z (zero), N (negative), V (overflow); checked for interrupts at the end of each cycle', 'Регистр состояния (SR) — флаги Z (ноль), N (отрицательное), V (переполнение); проверяется на прерывания в конце каждого цикла'),
+  CU: L('Control unit — directs the fetch-decode-execute cycle', 'Устройство управления (CU) — управляет циклом выборки-декодирования-исполнения'),
+  ALU: L('Arithmetic and logic unit', 'Арифметико-логическое устройство (АЛУ)'),
+  GPRS: L('General-purpose registers (not used by this simple accumulator instruction set)', 'Регистры общего назначения (в этом простом аккумуляторном наборе инструкций не используются)'),
+  DEC: L('Instruction decoder inside the control unit', 'Дешифратор инструкций внутри устройства управления'),
+  RAM: L('Random-access memory — holds both instructions and data', 'Оперативная память — хранит и инструкции, и данные'),
+  ABUS: L('Address bus — carries the address from MAR to RAM (one direction)', 'Шина адреса — передаёт адрес из MAR в RAM (в одном направлении)'),
+  DBUS: L('Data bus — carries instructions and data between RAM and MBR/MDR (both directions)', 'Шина данных — передаёт инструкции и данные между RAM и MBR/MDR (в обе стороны)'),
+  CBUS: L('Control bus — carries control signals such as READ and WRITE', 'Шина управления — передаёт управляющие сигналы, например READ и WRITE'),
+  ADDER: L('Adder — calculates PC + 4', 'Сумматор — вычисляет PC + 4'),
+  IMEM: L('Instruction memory', 'Память инструкций'), DMEM: L('Data memory', 'Память данных'),
+  IFID: L('IF/ID pipeline register — instruction (IR) and PC + 4', 'Конвейерный регистр IF/ID — инструкция (IR) и PC + 4'),
+  IDEX: L('ID/EX pipeline register — operands, immediate, destination register', 'Конвейерный регистр ID/EX — операнды, константа, регистр-приёмник'),
+  EXMEM: L('EX/MEM pipeline register — ALU result, store data, branch condition', 'Конвейерный регистр EX/MEM — результат АЛУ, данные для записи, условие перехода'),
+  MEMWB: L('MEM/WB pipeline register — memory data or ALU result', 'Конвейерный регистр MEM/WB — данные из памяти или результат АЛУ'),
+  REG: L('Register file — two read ports (RS1, RS2) and one write port', 'Регистровый файл — два порта чтения (RS1, RS2) и один порт записи'),
+  SE: L('Sign extend — widens the 16-bit immediate to 32 bits', 'Знаковое расширение — расширяет 16-битную константу до 32 бит'),
+  ZERO: L('Zero? — checks the branch condition (rs − rt = 0)', 'Zero? — проверяет условие перехода (rs − rt = 0)'),
+  MUXA: L('Multiplexer — selects register value or Next SEQ PC for the ALU', 'Мультиплексор — выбирает для АЛУ значение регистра или Next SEQ PC'),
+  MUXB: L('Multiplexer — selects register value or immediate for the ALU', 'Мультиплексор — выбирает для АЛУ значение регистра или константу'),
+  MUXPC: L('Next-PC multiplexer — PC + 4 or the branch target', 'Мультиплексор следующего PC — PC + 4 или адрес перехода'),
+  MUXWB: L('Write-back multiplexer — memory data or ALU result', 'Мультиплексор обратной записи — данные из памяти или результат АЛУ'),
+};
+
+/* ============================================================
+   Presets
+   ============================================================ */
+const PRESETS = {
+  cisc: [
+    { name: L('A + B → C', 'A + B → C'), prog: [['LOAD', 8], ['ADD', 9], ['STORE', 10], ['HALT', 0]], data: [5, 3, 0, 0, 0, 0, 0, 0] },
+    { name: L('A − B → C (negative result)', 'A − B → C (отрицательный результат)'), prog: [['LOAD', 8], ['SUB', 9], ['STORE', 10], ['HALT', 0]], data: [7, 9, 0, 0, 0, 0, 0, 0] },
+    { name: L('Countdown loop (JZ / JUMP)', 'Цикл обратного отсчёта (JZ / JUMP)'), prog: [['LOAD', 8], ['SUB', 9], ['STORE', 8], ['JZ', 5], ['JUMP', 1], ['HALT', 0]], data: [3, 1, 0, 0, 0, 0, 0, 0] },
+    { name: L('Copy A → B', 'Копирование A → B'), prog: [['LOAD', 8], ['STORE', 11], ['HALT', 0]], data: [42, 0, 0, 0, 0, 0, 0, 0] },
+  ],
+  risc: [
+    { name: L('A + B → C (data hazards)', 'A + B → C (конфликты по данным)'),
+      prog: [{ op: 'lw', rt: 8, rs: 0, imm: 0 }, { op: 'lw', rt: 9, rs: 0, imm: 4 }, { op: 'add', rd: 10, rs: 8, rt: 9 }, { op: 'sw', rt: 10, rs: 0, imm: 8 }],
+      mem: [5, 3, 0, 0, 0, 0, 0, 0] },
+    { name: L('addi / sub', 'addi / sub'),
+      prog: [{ op: 'addi', rt: 8, rs: 0, imm: 10 }, { op: 'addi', rt: 9, rs: 0, imm: 4 }, { op: 'sub', rd: 10, rs: 8, rt: 9 }, { op: 'sw', rt: 10, rs: 0, imm: 12 }],
+      mem: [0, 0, 0, 0, 0, 0, 0, 0] },
+    { name: L('Loop: sum 3 + 2 + 1 (beq)', 'Цикл: сумма 3 + 2 + 1 (beq)'),
+      prog: [{ op: 'addi', rt: 8, rs: 0, imm: 3 }, { op: 'add', rd: 9, rs: 9, rt: 8 }, { op: 'addi', rt: 8, rs: 8, imm: -1 },
+        { op: 'beq', rs: 8, rt: 0, imm: 1 }, { op: 'beq', rs: 0, rt: 0, imm: -4 }, { op: 'sw', rt: 9, rs: 0, imm: 0 }],
+      mem: [0, 0, 0, 0, 0, 0, 0, 0] },
+    { name: L('Independent instructions (no stalls)', 'Независимые инструкции (без простоев)'),
+      prog: [{ op: 'addi', rt: 8, rs: 0, imm: 7 }, { op: 'addi', rt: 9, rs: 0, imm: 9 }, { op: 'lw', rt: 10, rs: 0, imm: 0 },
+        { op: 'lw', rt: 11, rs: 0, imm: 4 }, { op: 'sw', rt: 8, rs: 0, imm: 8 }],
+      mem: [5, 3, 0, 0, 0, 0, 0, 0] },
+  ]
+};
+const REGS = [[0, '$zero'], [8, '$t0'], [9, '$t1'], [10, '$t2'], [11, '$t3'], [16, '$s0'], [17, '$s1'], [18, '$s2']];
+const RN = n => (REGS.find(r => r[0] === n) || [0, '$' + n])[1];
+const normR = i => ({ op: i.op, rd: i.rd ?? 10, rs: i.rs ?? 0, rt: i.rt ?? 8, imm: i.imm ?? 0 });
+
+function loadPreset(cpu, k) {
+  const p = PRESETS[cpu][k]; S.preset[cpu] = k;
+  if (cpu === 'cisc') { S.prog.cisc = p.prog.map(([op, a]) => ({ op, a })); S.data.cisc = p.data.slice(); }
+  else { S.prog.risc = p.prog.map(normR); S.data.risc = { mem: p.mem.slice(), regs: Object.fromEntries(REGS.map(r => [r[0], 0])) }; }
+}
+
+/* ============================================================
+   CISC model
+   ============================================================ */
+const C_OPS = ['HALT', 'LOAD', 'STORE', 'ADD', 'SUB', 'JUMP', 'JZ'];   // opcode = index
+const encC = i => (C_OPS.indexOf(i.op) << 4) | (i.op === 'HALT' ? 0 : (i.a & 15));
+const asmC = w => { const op = w >> 4; if (op >= C_OPS.length) return '???'; return op === 0 ? 'HALT' : C_OPS[op] + ' ' + (w & 15); };
+const wordC = w => `${bin8(w)} (${asmC(w)})`;
+const MAX_CISC = 60;
+
+function simCISC() {
+  const st = { pc: 0, mar: 0, mdr: 0, mdrI: false, cir: 0, acc: 0, z: 0, n: 0, v: 0, alu: '', dec: null, ram: Array(16).fill(0) };
+  S.prog.cisc.forEach((ins, k) => st.ram[k] = encC(ins));
+  S.data.cisc.forEach((v, k) => st.ram[8 + k] = ((v % 256) + 256) % 256);
+  const steps = [];
+  const emit = o => steps.push(Object.assign({ hl: [], paths: [], bus: {}, changed: [], ram: null }, o, { state: clone(st) }));
+  const P = (id, v) => ({ id, v });
+
+  emit({ stage: null, title: L('Program loaded into RAM', 'Программа загружена в RAM'),
+    text: L('Instructions are stored in RAM cells 0–7 and data in cells 8–15: in the von Neumann architecture instructions and data share the same memory. PC = 0. Press <b>Step</b> to start the fetch-decode-execute cycle.',
+      'Инструкции записаны в ячейки RAM 0–7, а данные — в ячейки 8–15: в архитектуре фон Неймана инструкции и данные хранятся в одной памяти. PC = 0. Нажмите <b>Шаг</b>, чтобы начать цикл «выборка – декодирование – исполнение».'),
+    hl: ['RAM'] });
+
+  let count = 0;
+  for (;;) {
+    if (++count > MAX_CISC) {
+      emit({ stage: null, title: L('Step limit reached', 'Достигнут предел шагов'),
+        text: L(`${MAX_CISC} instructions have been executed — the program probably contains an endless loop. The simulation stops here.`,
+          `Выполнено ${MAX_CISC} инструкций — вероятно, в программе бесконечный цикл. Симуляция остановлена.`) });
+      break;
+    }
+    const pc = st.pc, w = st.ram[pc], ws = wordC(w);
+    // ---------- FETCH ----------
+    st.dec = null; st.alu = ''; st.mar = pc;
+    emit({ stage: 'fetch', title: L('Fetch ① PC → MAR', 'Выборка ① PC → MAR'),
+      text: L(`The program counter (PC) keeps the address of the next instruction to be executed: <b>${A4(pc)}</b>. The contents of the PC are copied to the memory address register (MAR), which is connected to the address bus.`,
+        `Счётчик команд (PC) хранит адрес следующей инструкции: <b>${A4(pc)}</b>. Содержимое PC копируется в регистр адреса памяти (MAR), который подключён к шине адреса.`),
+      hl: ['CU', 'PC', 'MAR'], paths: [P('pc_mar', A4(pc))], changed: ['MAR'] });
+    emit({ stage: 'fetch', title: L('Fetch ② MAR → address bus → RAM', 'Выборка ② MAR → шина адреса → RAM'),
+      text: L(`The address <b>${A4(pc)}</b> is placed on the <b>address bus</b>. It reaches RAM and selects memory cell ${A4(pc)}.`,
+        `Адрес <b>${A4(pc)}</b> выставляется на <b>шину адреса</b>. Он поступает в RAM и выбирает ячейку памяти ${A4(pc)}.`),
+      hl: ['MAR', 'ABUS', 'RAM'], paths: [P('mar_abus', A4(pc))], bus: { addr: A4(pc) }, ram: { a: pc, m: 'sel' } });
+    emit({ stage: 'fetch', title: L('Fetch ③ CU → control bus: READ', 'Выборка ③ CU → шина управления: READ'),
+      text: L(`Once the address is on the address bus, the control unit (CU) puts the <b>READ</b> signal on the <b>control bus</b> — a memory read operation that transfers the contents of cell ${A4(pc)} to the processor.`,
+        `Когда адрес выставлен на шину адреса, устройство управления (CU) подаёт сигнал <b>READ</b> на <b>шину управления</b> — операцию чтения памяти, которая передаст содержимое ячейки ${A4(pc)} в процессор.`),
+      hl: ['CU', 'CBUS', 'RAM', 'ABUS'], paths: [P('cu_cbus', 'READ')], bus: { addr: A4(pc), ctrl: 'READ' }, ram: { a: pc, m: 'sel' } });
+    st.mdr = w; st.mdrI = true; st.pc = (pc + 1) & 15;
+    emit({ stage: 'fetch', title: L('Fetch ④ RAM → data bus → MBR/MDR, PC + 1', 'Выборка ④ RAM → шина данных → MBR/MDR, PC + 1'),
+      text: L(`The instruction stored at address ${A4(pc)} — <b>${ws}</b> — is transferred over the <b>data bus</b> from main memory to the processor and saved in the memory buffer/data register (MBR/MDR). Simultaneously the PC is incremented by one: ${A4(pc)} → <b>${A4(st.pc)}</b>, so it points to the next instruction.`,
+        `Инструкция, хранящаяся по адресу ${A4(pc)}, — <b>${ws}</b> — передаётся по <b>шине данных</b> из основной памяти в процессор и сохраняется в регистре буфера/данных памяти (MBR/MDR). Одновременно PC увеличивается на единицу: ${A4(pc)} → <b>${A4(st.pc)}</b> и теперь указывает на следующую инструкцию.`),
+      hl: ['RAM', 'DBUS', 'MDR', 'PC', 'ABUS', 'CBUS'], paths: [P('ram_mdr', ws), P('pc_inc', '+1')], bus: { addr: A4(pc), ctrl: 'READ', data: ws, dir: 'r' },
+      changed: ['MDR', 'PC'], ram: { a: pc, m: 'read' } });
+    st.cir = st.mdr;
+    emit({ stage: 'fetch', title: L('Fetch ⑤ MBR/MDR → CIR', 'Выборка ⑤ MBR/MDR → CIR'),
+      text: L('The contents of MBR/MDR are copied to the current instruction register (CIR). This keeps the current instruction safe, so MBR/MDR can be used during the execute stage to store additional data.',
+        'Содержимое MBR/MDR копируется в регистр текущей инструкции (CIR). Так текущая инструкция сохраняется, а MBR/MDR можно использовать на этапе исполнения для хранения дополнительных данных.'),
+      hl: ['MDR', 'CIR', 'CU'], paths: [P('mdr_cir', bin8(w))], changed: ['CIR'] });
+
+    // ---------- DECODE ----------
+    const op = w >> 4, a = w & 15, mn = C_OPS[op];
+    st.dec = { op, a };
+    const opb = bin(op, 4), ab = bin(a, 4);
+    if (op >= C_OPS.length) {
+      emit({ stage: 'decode', title: L('Decode: unknown opcode!', 'Декодирование: неизвестный код операции!'),
+        text: L(`The CU splits <b>${bin8(w)}</b> into opcode <b>${opb}</b> and operand <b>${ab}</b>, but opcode ${opb} does not exist. The CU raises an exception (recorded in the status register) and the processor stops. Tip: the PC probably ran into the data area.`,
+          `CU разбивает <b>${bin8(w)}</b> на код операции <b>${opb}</b> и операнд <b>${ab}</b>, но кода ${opb} не существует. CU генерирует исключение (отмечается в регистре состояния), и процессор останавливается. Вероятно, PC попал в область данных.`),
+        hl: ['CU', 'CIR', 'DEC', 'SR'], changed: ['DEC'] });
+      break;
+    }
+    const hasOp = op !== 0;
+    emit({ stage: 'decode', title: L('Decode ① split into opcode and operand', 'Декодирование ① код операции и операнд'),
+      text: L(`The control unit decodes the instruction kept in CIR, <b>${bin8(w)}</b>: the upper 4 bits <b>${opb}</b> are the opcode = <b>${mn}</b>${hasOp ? `, the lower 4 bits <b>${ab}</b> are the operand = address <b>${A4(a)}</b>` : ' (no operand)'}.`,
+        `Устройство управления декодирует инструкцию из CIR, <b>${bin8(w)}</b>: старшие 4 бита <b>${opb}</b> — код операции (opcode) = <b>${mn}</b>${hasOp ? `, младшие 4 бита <b>${ab}</b> — операнд = адрес <b>${A4(a)}</b>` : ' (операнда нет)'}.`),
+      hl: ['CU', 'CIR', 'DEC'], changed: ['DEC'] });
+    const meaning = {
+      LOAD: L(`<b>LOAD</b>: ACC ← RAM[${A4(a)}]. The operand is located in RAM, so the next stage is <i>fetch operand</i>.`, `<b>LOAD</b>: ACC ← RAM[${A4(a)}]. Операнд находится в RAM, поэтому следующий этап — <i>выборка операнда</i>.`),
+      ADD: L(`<b>ADD</b>: ACC ← ACC + RAM[${A4(a)}]. The ALU is set up for addition; the operand must first be fetched from RAM.`, `<b>ADD</b>: ACC ← ACC + RAM[${A4(a)}]. АЛУ настраивается на сложение; операнд сначала нужно выбрать из RAM.`),
+      SUB: L(`<b>SUB</b>: ACC ← ACC − RAM[${A4(a)}]. The ALU is set up for subtraction; the operand must first be fetched from RAM.`, `<b>SUB</b>: ACC ← ACC − RAM[${A4(a)}]. АЛУ настраивается на вычитание; операнд сначала нужно выбрать из RAM.`),
+      STORE: L(`<b>STORE</b>: RAM[${A4(a)}] ← ACC. No operand fetch is needed — the accumulator will be written to memory.`, `<b>STORE</b>: RAM[${A4(a)}] ← ACC. Выборка операнда не нужна — содержимое аккумулятора будет записано в память.`),
+      JUMP: L(`<b>JUMP</b>: unconditional jump, PC ← ${A4(a)}.`, `<b>JUMP</b>: безусловный переход, PC ← ${A4(a)}.`),
+      JZ: L(`<b>JZ</b>: jump to ${A4(a)} only if the zero flag Z in the status register is 1.`, `<b>JZ</b>: переход на ${A4(a)}, только если флаг нуля Z в регистре состояния равен 1.`),
+      HALT: L('<b>HALT</b>: stop the processor.', '<b>HALT</b>: остановить процессор.'),
+    }[mn];
+    const d2hl = ['CU', 'DEC'], d2p = [];
+    if (mn === 'ADD' || mn === 'SUB') { d2hl.push('ALU'); d2p.push(P('cu_alu', mn)); }
+    emit({ stage: 'decode', title: L('Decode ② control signals', 'Декодирование ② управляющие сигналы'),
+      text: L('The CU sets up internal registers/flags and generates the control signals for this instruction. ' + meaning.en,
+        'CU настраивает внутренние регистры и флаги и формирует управляющие сигналы для этой инструкции. ' + meaning.ru),
+      hl: d2hl, paths: d2p });
+    if (mn === 'HALT') {
+      emit({ stage: null, title: L('Processor halted', 'Процессор остановлен'),
+        text: L('HALT has been executed — the program is finished. Look at RAM to check the results, or press <b>Reset</b> to watch it again.',
+          'Выполнена инструкция HALT — программа завершена. Проверьте результаты в RAM или нажмите <b>Сброс</b>, чтобы посмотреть ещё раз.'),
+        hl: ['CU', 'RAM'] });
+      break;
+    }
+
+    // ---------- FETCH OPERAND ----------
+    if (mn === 'LOAD' || mn === 'ADD' || mn === 'SUB') {
+      st.mar = a;
+      emit({ stage: 'operand', title: L('Fetch operand ① CIR (address) → MAR', 'Выборка операнда ① CIR (адрес) → MAR'),
+        text: L(`The operand specifies memory location <b>${A4(a)}</b>, so a fetch operand stage follows. The address part of CIR is copied to MAR.`,
+          `Операнд указывает на ячейку памяти <b>${A4(a)}</b>, поэтому следует этап выборки операнда. Адресная часть CIR копируется в MAR.`),
+        hl: ['CIR', 'MAR', 'CU'], paths: [P('cir_mar', A4(a))], changed: ['MAR'] });
+      emit({ stage: 'operand', title: L('Fetch operand ② address bus + READ', 'Выборка операнда ② шина адреса + READ'),
+        text: L(`The address of the operand, <b>${A4(a)}</b>, is placed on the address bus, and the CU instructs a memory <b>READ</b> operation over the control bus.`,
+          `Адрес операнда <b>${A4(a)}</b> выставляется на шину адреса, и CU подаёт по шине управления команду чтения памяти <b>READ</b>.`),
+        hl: ['MAR', 'ABUS', 'CU', 'CBUS', 'RAM'], paths: [P('mar_abus', A4(a)), P('cu_cbus', 'READ')], bus: { addr: A4(a), ctrl: 'READ' }, ram: { a, m: 'sel' } });
+      st.mdr = st.ram[a]; st.mdrI = false;
+      emit({ stage: 'operand', title: L('Fetch operand ③ RAM → data bus → MBR/MDR', 'Выборка операнда ③ RAM → шина данных → MBR/MDR'),
+        text: L(`The value <b>${D8(st.mdr)}</b> stored in RAM[${A4(a)}] is transferred over the data bus into MBR/MDR.`,
+          `Значение <b>${D8(st.mdr)}</b> из ячейки RAM[${A4(a)}] передаётся по шине данных в MBR/MDR.`),
+        hl: ['RAM', 'DBUS', 'MDR', 'ABUS', 'CBUS'], paths: [P('ram_mdr', D8(st.mdr))], bus: { addr: A4(a), ctrl: 'READ', data: D8(st.mdr), dir: 'r' },
+        changed: ['MDR'], ram: { a, m: 'read' } });
+    }
+
+    // ---------- EXECUTE / STORE ----------
+    if (mn === 'LOAD') {
+      st.acc = st.mdr;
+      emit({ stage: 'execute', title: L('Execute: MBR/MDR → ACC', 'Исполнение: MBR/MDR → ACC'),
+        text: L(`The value <b>${D8(st.mdr)}</b> is copied from MBR/MDR into the accumulator (ACC).`, `Значение <b>${D8(st.mdr)}</b> копируется из MBR/MDR в аккумулятор (ACC).`),
+        hl: ['MDR', 'ACC', 'CU'], paths: [P('mdr_acc', D8(st.mdr))], changed: ['ACC'] });
+    } else if (mn === 'ADD' || mn === 'SUB') {
+      const x = toS8(st.acc), y = toS8(st.mdr), r = mn === 'ADD' ? x + y : x - y, res = ((r % 256) + 256) % 256, sym = mn === 'ADD' ? '+' : '−';
+      st.v = (r > 127 || r < -128) ? 1 : 0; st.z = res === 0 ? 1 : 0; st.n = res > 127 ? 1 : 0;
+      st.alu = `${D8(x)} ${sym} ${D8(y)} = ${D8(res)}`;
+      emit({ stage: 'execute', title: L('Execute: the ALU calculates', 'Исполнение: вычисление в АЛУ'),
+        text: L(`ACC (${D8(x)}) and MBR/MDR (${D8(y)}) are sent to the arithmetic and logic unit, which calculates ${D8(x)} ${sym} ${D8(y)} = <b>${D8(res)}</b>. The status register flags are updated: Z = ${st.z}, N = ${st.n}, V = ${st.v}${st.v ? ' (overflow!)' : ''}.`,
+          `ACC (${D8(x)}) и MBR/MDR (${D8(y)}) подаются в арифметико-логическое устройство, которое вычисляет ${D8(x)} ${sym} ${D8(y)} = <b>${D8(res)}</b>. Обновляются флаги регистра состояния: Z = ${st.z}, N = ${st.n}, V = ${st.v}${st.v ? ' (переполнение!)' : ''}.`),
+        hl: ['ACC', 'MDR', 'ALU', 'SR', 'CU'], paths: [P('acc_alu', D8(x)), P('mdr_alu', D8(y)), P('cu_alu', mn)], changed: ['ALU', 'SR'] });
+      st.acc = res;
+      emit({ stage: 'store', title: L('Store: ALU result → ACC', 'Запись: результат АЛУ → ACC'),
+        text: L(`The result <b>${D8(res)}</b> is saved in the accumulator (ACC).`, `Результат <b>${D8(res)}</b> сохраняется в аккумуляторе (ACC).`),
+        hl: ['ALU', 'ACC'], paths: [P('alu_acc', D8(res))], changed: ['ACC'] });
+    } else if (mn === 'STORE') {
+      st.mar = a; st.mdr = st.acc; st.mdrI = false;
+      emit({ stage: 'execute', title: L('Execute: ACC → MBR/MDR, address → MAR', 'Исполнение: ACC → MBR/MDR, адрес → MAR'),
+        text: L(`The value of the accumulator (<b>${D8(st.acc)}</b>) is copied to MBR/MDR, and the target address <b>${A4(a)}</b> from CIR is copied to MAR.`,
+          `Значение аккумулятора (<b>${D8(st.acc)}</b>) копируется в MBR/MDR, а адрес назначения <b>${A4(a)}</b> из CIR — в MAR.`),
+        hl: ['ACC', 'MDR', 'CIR', 'MAR', 'CU'], paths: [P('acc_mdr', D8(st.acc)), P('cir_mar', A4(a))], changed: ['MDR', 'MAR'] });
+      emit({ stage: 'store', title: L('Store ① address bus + WRITE', 'Запись ① шина адреса + WRITE'),
+        text: L(`The address <b>${A4(a)}</b> is placed on the address bus and the CU puts the <b>WRITE</b> signal on the control bus.`,
+          `Адрес <b>${A4(a)}</b> выставляется на шину адреса, а CU подаёт сигнал <b>WRITE</b> (запись) на шину управления.`),
+        hl: ['MAR', 'ABUS', 'CU', 'CBUS', 'RAM'], paths: [P('mar_abus', A4(a)), P('cu_cbus', 'WRITE')], bus: { addr: A4(a), ctrl: 'WRITE' }, ram: { a, m: 'sel' } });
+      st.ram[a] = st.mdr;
+      emit({ stage: 'store', title: L('Store ② MBR/MDR → data bus → RAM', 'Запись ② MBR/MDR → шина данных → RAM'),
+        text: L(`The value <b>${D8(st.mdr)}</b> travels from MBR/MDR over the data bus and is written into RAM[${A4(a)}].`,
+          `Значение <b>${D8(st.mdr)}</b> передаётся из MBR/MDR по шине данных и записывается в ячейку RAM[${A4(a)}].`),
+        hl: ['MDR', 'DBUS', 'RAM', 'ABUS', 'CBUS'], paths: [P('mdr_ram', D8(st.mdr))], bus: { addr: A4(a), ctrl: 'WRITE', data: D8(st.mdr), dir: 'w' },
+        changed: ['ram' + a], ram: { a, m: 'write' } });
+    } else if (mn === 'JUMP') {
+      st.pc = a;
+      emit({ stage: 'execute', title: L('Execute: CIR (address) → PC', 'Исполнение: CIR (адрес) → PC'),
+        text: L(`This is a non-sequential (branch) instruction: the address <b>${A4(a)}</b> is loaded into the program counter. The next fetch starts from address ${A4(a)}.`,
+          `Это инструкция перехода (непоследовательное исполнение): адрес <b>${A4(a)}</b> загружается в счётчик команд. Следующая выборка начнётся с адреса ${A4(a)}.`),
+        hl: ['CIR', 'PC', 'CU'], paths: [P('cir_pc', A4(a))], changed: ['PC'] });
+    } else if (mn === 'JZ') {
+      if (st.z) {
+        st.pc = a;
+        emit({ stage: 'execute', title: L('Execute: Z = 1 → jump', 'Исполнение: Z = 1 → переход'),
+          text: L(`The CU checks the zero flag in the status register: <b>Z = 1</b>, so the jump is taken — address <b>${A4(a)}</b> is loaded into the PC.`,
+            `CU проверяет флаг нуля в регистре состояния: <b>Z = 1</b>, поэтому переход выполняется — адрес <b>${A4(a)}</b> загружается в PC.`),
+          hl: ['SR', 'CIR', 'PC', 'CU'], paths: [P('cir_pc', A4(a))], changed: ['PC'] });
+      } else {
+        emit({ stage: 'execute', title: L('Execute: Z = 0 → no jump', 'Исполнение: Z = 0 → без перехода'),
+          text: L(`The CU checks the zero flag in the status register: <b>Z = 0</b>, so the jump is not taken. The PC keeps ${A4(st.pc)} — the next instruction in sequence.`,
+            `CU проверяет флаг нуля в регистре состояния: <b>Z = 0</b>, поэтому перехода нет. PC остаётся равным ${A4(st.pc)} — следующей по порядку инструкции.`),
+          hl: ['SR', 'CU'] });
+      }
+    }
+    emit({ stage: 'execute', title: L('End of cycle: check the status register', 'Конец цикла: проверка регистра состояния'),
+      text: L(`At the end of the cycle the processor checks the status register (SR) to see if an error, exception or interrupt needs to be handled. Nothing is pending, so the next cycle starts: fetch the instruction at address <b>${A4(st.pc)}</b>.`,
+        `В конце цикла процессор проверяет регистр состояния (SR): нужно ли обработать ошибку, исключение или прерывание. Ничего не ожидает обработки, поэтому начинается следующий цикл: выборка инструкции по адресу <b>${A4(st.pc)}</b>.`),
+      hl: ['SR', 'CU'] });
+  }
+  return steps;
+}
+
+/* ============================================================
+   RISC (MIPS) model
+   ============================================================ */
+const R_OPS = ['add', 'sub', 'addi', 'lw', 'sw', 'beq'];
+const FUNCT = { add: 0x20, sub: 0x22 }, OPC = { addi: 8, lw: 0x23, sw: 0x2b, beq: 4 };
+const isR = op => op === 'add' || op === 'sub';
+function encR(i) {
+  if (isR(i.op)) return ((i.rs << 21) | (i.rt << 16) | (i.rd << 11) | FUNCT[i.op]) >>> 0;
+  return ((OPC[i.op] << 26) | (i.rs << 21) | (i.rt << 16) | (i.imm & 0xFFFF)) >>> 0;
+}
+function asmR(i) {
+  switch (i.op) {
+    case 'add': case 'sub': return `${i.op} ${RN(i.rd)}, ${RN(i.rs)}, ${RN(i.rt)}`;
+    case 'addi': return `addi ${RN(i.rt)}, ${RN(i.rs)}, ${i.imm}`;
+    case 'lw': case 'sw': return `${i.op} ${RN(i.rt)}, ${i.imm}(${RN(i.rs)})`;
+    case 'beq': return `beq ${RN(i.rs)}, ${RN(i.rt)}, ${i.imm}`;
+  }
+}
+function fieldsR(i) {
+  const f = (l, b) => `<span class="fld"><i>${l}</i>${b}</span>`;
+  if (isR(i.op)) return f('op', '000000') + f('rs', bin(i.rs, 5)) + f('rt', bin(i.rt, 5)) + f('rd', bin(i.rd, 5)) + f('shamt', '00000') + f('funct', bin(FUNCT[i.op], 6));
+  return f('op', bin(OPC[i.op], 6)) + f('rs', bin(i.rs, 5)) + f('rt', bin(i.rt, 5)) + f('imm', bin(i.imm & 0xFFFF, 16));
+}
+const destR = i => (isR(i.op) ? i.rd : (i.op === 'addi' || i.op === 'lw') ? i.rt : null);
+const readsRt = op => isR(op) || op === 'sw' || op === 'beq';
+const usesImm = op => !isR(op);
+const srcR = i => (readsRt(i.op) ? [i.rs, i.rt] : [i.rs]);
+const MAX_RISC = 40, MAX_CYC = 150;
+
+function initRegs() { const r = {}; REGS.forEach(([n]) => r[n] = n === 0 ? 0 : (S.data.risc.regs[n] | 0)); return r; }
+function mkRec(seq, idx, pc) {
+  const i = S.prog.risc[idx];
+  return Object.assign({}, i, { seq, idx, pc, npc: pc + 4, word: encR(i), asm: asmR(i), dest: destR(i), c: INST_COL[(seq - 1) % 5] });
+}
+function doEX(r) {
+  switch (r.op) {
+    case 'add': r.alu = (r.a + r.b) | 0; break;
+    case 'sub': r.alu = (r.a - r.b) | 0; break;
+    case 'addi': case 'lw': case 'sw': r.alu = (r.a + r.imm) | 0; break;
+    case 'beq': r.target = r.npc + r.imm * 4; r.alu = r.target; r.cond = r.a === r.b; break;
+  }
+}
+function doMEM(r, dmem) {
+  if (r.op === 'lw' || r.op === 'sw') {
+    const ad = r.alu;
+    if (ad < 0 || ad > 28 || ad % 4) { r.err = true; return false; }
+    if (r.op === 'lw') r.mem = dmem[ad / 4]; else dmem[ad / 4] = r.b;
+  }
+  r.wb = r.op === 'lw' ? r.mem : r.alu;
+  return true;
+}
+function doWB(r, regs) { if (r.dest != null && r.dest !== 0) regs[r.dest] = r.wb; }
+const PP = (id, v, c) => ({ id, v, c });
+
+/* activity of each stage: highlighted blocks + wires with values */
+function actIF(r, c) {
+  return { hl: ['PC', 'ADDER', 'IMEM', 'IFID', 'H-IF'],
+    paths: [PP('pc_mem', A32(r.pc), c), PP('pc_adder', A32(r.pc), c), PP('ir', hex32(r.word), c), PP('adder_ifid', A32(r.npc), c)] };
+}
+function actID(r, c) {
+  const hl = ['IFID', 'REG', 'IDEX', 'H-ID'], p = [PP('ifid_npc', A32(r.npc), c), PP('rs1', RN(r.rs), c), PP('regA', D32(r.a), c)];
+  if (readsRt(r.op)) p.push(PP('rs2', RN(r.rt), c), PP('regB', D32(r.b), c));
+  if (usesImm(r.op)) { hl.push('SE'); p.push(PP('imm_in', V(r.imm & 0xFFFF, 16, 1), c), PP('imm', D32(r.imm), c)); }
+  if (r.dest != null) p.push(PP('rd', RN(r.dest), c));
+  return { hl, paths: p };
+}
+function actEX(r, c) {
+  const hl = ['IDEX', 'MUXA', 'MUXB', 'ALU', 'EXMEM', 'H-EX'], p = [PP('idex_npc', A32(r.npc), c)];
+  if (isR(r.op)) p.push(PP('A_mux', D32(r.a), c), PP('B_mux', D32(r.b), c), PP('muxA_alu', D32(r.a), c), PP('muxB_alu', D32(r.b), c), PP('alu_out', D32(r.alu), c));
+  else if (r.op !== 'beq') p.push(PP('A_mux', D32(r.a), c), PP('imm_mux', D32(r.imm), c), PP('muxA_alu', D32(r.a), c), PP('muxB_alu', D32(r.imm), c), PP('alu_out', D32(r.alu), c));
+  if (r.op === 'sw') p.push(PP('B_exmem', D32(r.b), c));
+  if (r.op === 'beq') {
+    hl.push('ZERO');
+    p.push(PP('npc_mux', A32(r.npc), c), PP('imm_mux', D32(r.imm), c), PP('muxA_alu', A32(r.npc), c), PP('muxB_alu', D32(r.imm * 4), c),
+      PP('alu_out', A32(r.target), c), PP('A_zero', D32(r.a), c), PP('zero_out', r.cond ? '1' : '0', c));
+  }
+  if (r.dest != null) p.push(PP('idex_rd', RN(r.dest), c));
+  return { hl, paths: p };
+}
+function actMEM(r, c, single) {
+  const hl = ['EXMEM', 'MEMWB', 'H-MEM'], p = [];
+  if (r.op === 'lw') { hl.push('DMEM'); p.push(PP('exmem_alu_mem', A32(r.alu), c), PP('mem_out', D32(r.mem), c)); }
+  else if (r.op === 'sw') { hl.push('DMEM'); p.push(PP('exmem_alu_mem', A32(r.alu), c), PP('exmem_B_mem', D32(r.b), c)); }
+  else if (r.op !== 'beq') p.push(PP('exmem_alu_wb', D32(r.alu), c));
+  if (r.dest != null) p.push(PP('exmem_rd', RN(r.dest), c));
+  if (single || r.op === 'beq') {
+    hl.push('MUXPC'); p.push(PP('exmem_npc', A32(r.npc), c));
+    if (r.op === 'beq') p.push(PP('exmem_cond', r.cond ? '1' : '0', c), PP('exmem_alu_mux', A32(r.target), c));
+    const taken = r.op === 'beq' && r.cond;
+    if (single || taken) { hl.push('PC'); p.push(PP('nextpc', A32(taken ? r.target : r.npc), c)); }
+  }
+  return { hl, paths: p };
+}
+function actWB(r, c) {
+  const hl = ['MEMWB', 'H-WB'], p = [];
+  if (r.dest != null) {
+    hl.push('MUXWB', 'REG');
+    p.push(r.op === 'lw' ? PP('mwb_mem', D32(r.mem), c) : PP('mwb_alu', D32(r.alu), c), PP('wbdata', D32(r.wb), c), PP('wb_rd', RN(r.dest), c));
+  }
+  return { hl, paths: p };
+}
+function memBus(r) {
+  if (r.op === 'lw') return { daddr: A32(r.alu), ddata: D32(r.mem), dctrl: 'MemRead', ddir: 'r' };
+  if (r.op === 'sw') return { daddr: A32(r.alu), ddata: D32(r.b), dctrl: 'MemWrite', ddir: 'w' };
+  return {};
+}
+
+/* ---- long texts for the non-pipelined mode ---- */
+function txtID(r) {
+  const rt = readsRt(r.op), im = usesImm(r.op);
+  return L(`<b>Instruction Decode / Register Fetch.</b> The instruction <b>${esc(r.asm)}</b> is split into fields: ${fieldsR(r)}. The register file reads <b>${RN(r.rs)} = ${D32(r.a)}</b>${rt ? ` and <b>${RN(r.rt)} = ${D32(r.b)}</b>` : ''}. ${im ? `Sign Extend widens the 16-bit immediate to 32 bits: <b>${D32(r.imm)}</b>. ` : ''}${r.dest != null ? `The destination register number (${RN(r.dest)}) travels along with the instruction. ` : ''}Everything is stored in the ID/EX pipeline register.`,
+    `<b>Декодирование / чтение регистров.</b> Инструкция <b>${esc(r.asm)}</b> разбивается на поля: ${fieldsR(r)}. Регистровый файл читает <b>${RN(r.rs)} = ${D32(r.a)}</b>${rt ? ` и <b>${RN(r.rt)} = ${D32(r.b)}</b>` : ''}. ${im ? `Блок Sign Extend расширяет 16-битную константу до 32 бит: <b>${D32(r.imm)}</b>. ` : ''}${r.dest != null ? `Номер регистра-приёмника (${RN(r.dest)}) передаётся дальше вместе с инструкцией. ` : ''}Всё сохраняется в конвейерном регистре ID/EX.`);
+}
+function txtEX(r) {
+  switch (r.op) {
+    case 'add': return L(`<b>Execute.</b> Both MUXes pass the register values. The ALU adds: ${D32(r.a)} + ${D32(r.b)} = <b>${D32(r.alu)}</b>.`, `<b>Исполнение.</b> Оба MUX пропускают значения регистров. АЛУ складывает: ${D32(r.a)} + ${D32(r.b)} = <b>${D32(r.alu)}</b>.`);
+    case 'sub': return L(`<b>Execute.</b> Both MUXes pass the register values. The ALU subtracts: ${D32(r.a)} − ${D32(r.b)} = <b>${D32(r.alu)}</b>.`, `<b>Исполнение.</b> Оба MUX пропускают значения регистров. АЛУ вычитает: ${D32(r.a)} − ${D32(r.b)} = <b>${D32(r.alu)}</b>.`);
+    case 'addi': return L(`<b>Execute.</b> The lower MUX selects the immediate instead of a register. The ALU adds: ${D32(r.a)} + ${D32(r.imm)} = <b>${D32(r.alu)}</b>.`, `<b>Исполнение.</b> Нижний MUX выбирает константу вместо регистра. АЛУ складывает: ${D32(r.a)} + ${D32(r.imm)} = <b>${D32(r.alu)}</b>.`);
+    case 'lw': case 'sw': return L(`<b>Address calculation.</b> The ALU adds the base register and the offset: ${D32(r.a)} + ${D32(r.imm)} = <b>${A32(r.alu)}</b> — the effective address.${r.op === 'sw' ? ` The value to store (${RN(r.rt)} = ${D32(r.b)}) is passed on to EX/MEM.` : ''}`,
+      `<b>Вычисление адреса.</b> АЛУ складывает базовый регистр и смещение: ${D32(r.a)} + ${D32(r.imm)} = <b>${A32(r.alu)}</b> — исполнительный адрес.${r.op === 'sw' ? ` Значение для записи (${RN(r.rt)} = ${D32(r.b)}) передаётся дальше в EX/MEM.` : ''}`);
+    case 'beq': return L(`<b>Execute.</b> The upper MUX selects Next SEQ PC, the lower one the offset. The ALU calculates the branch target: ${A32(r.npc)} + ${r.imm}×4 = <b>${A32(r.target)}</b>. Zero? compares ${RN(r.rs)} (${D32(r.a)}) and ${RN(r.rt)} (${D32(r.b)}): ${r.cond ? 'equal → <b>branch taken</b>' : 'not equal → <b>branch not taken</b>'}.`,
+      `<b>Исполнение.</b> Верхний MUX выбирает Next SEQ PC, нижний — смещение. АЛУ вычисляет адрес перехода: ${A32(r.npc)} + ${r.imm}×4 = <b>${A32(r.target)}</b>. Блок Zero? сравнивает ${RN(r.rs)} (${D32(r.a)}) и ${RN(r.rt)} (${D32(r.b)}): ${r.cond ? 'равны → <b>переход выполняется</b>' : 'не равны → <b>перехода нет</b>'}.`);
+  }
+}
+function txtMEM(r, single) {
+  let t;
+  if (r.op === 'lw') t = L(`<b>Memory Access.</b> The effective address ${A32(r.alu)} is sent to the data memory together with the <b>MemRead</b> signal; the memory responds with <b>${D32(r.mem)}</b>, which is stored in MEM/WB.`,
+    `<b>Доступ к памяти.</b> Исполнительный адрес ${A32(r.alu)} подаётся в память данных вместе с сигналом <b>MemRead</b>; память отвечает значением <b>${D32(r.mem)}</b>, которое сохраняется в MEM/WB.`);
+  else if (r.op === 'sw') t = L(`<b>Memory Access.</b> The effective address ${A32(r.alu)} and the data ${D32(r.b)} are sent to the data memory with the <b>MemWrite</b> signal: <b>Mem[${A32(r.alu)}] ← ${D32(r.b)}</b>.`,
+    `<b>Доступ к памяти.</b> Исполнительный адрес ${A32(r.alu)} и данные ${D32(r.b)} подаются в память данных вместе с сигналом <b>MemWrite</b>: <b>Mem[${A32(r.alu)}] ← ${D32(r.b)}</b>.`);
+  else if (r.op === 'beq') t = L('<b>Memory Access.</b> beq does not access memory.', '<b>Доступ к памяти.</b> beq не обращается к памяти.');
+  else t = L(`<b>Memory Access.</b> Not needed — the ALU result ${D32(r.alu)} simply passes on to MEM/WB.`, `<b>Доступ к памяти.</b> Не требуется — результат АЛУ ${D32(r.alu)} просто передаётся в MEM/WB.`);
+  if (single) {
+    const taken = r.op === 'beq' && r.cond;
+    t = L(t.en + ` The next-PC MUX selects ${taken ? `the branch target <b>${A32(r.target)}</b>` : `Next SEQ PC <b>${A32(r.npc)}</b>`} → PC.`,
+      t.ru + ` MUX следующего PC выбирает ${taken ? `адрес перехода <b>${A32(r.target)}</b>` : `Next SEQ PC <b>${A32(r.npc)}</b>`} → PC.`);
+  }
+  return t;
+}
+function txtWB(r) {
+  if (r.dest == null) return L(`<b>Write Back.</b> ${r.op} has no destination register — nothing is written.`, `<b>Обратная запись.</b> У ${r.op} нет регистра-приёмника — ничего не записывается.`);
+  const src = r.op === 'lw' ? L('the value from memory', 'значение из памяти') : L('the ALU result', 'результат АЛУ');
+  if (r.dest === 0) return L(`<b>Write Back.</b> The destination is $zero — writes to it are ignored, it always stays 0.`, `<b>Обратная запись.</b> Приёмник — $zero; запись в него игнорируется, он всегда равен 0.`);
+  return L(`<b>Write Back.</b> The write-back MUX selects ${src.en} <b>${D32(r.wb)}</b> and writes it into register <b>${RN(r.dest)}</b>.`,
+    `<b>Обратная запись.</b> MUX обратной записи выбирает ${src.ru} <b>${D32(r.wb)}</b> и записывает его в регистр <b>${RN(r.dest)}</b>.`);
+}
+const memErr = r => L(`<b>Exception!</b> Address ${A32(r.alu)} is not a valid data address (allowed: 0–28, multiple of 4). The processor stops.`,
+  `<b>Исключение!</b> Адрес ${A32(r.alu)} не является допустимым адресом данных (допустимо: 0–28, кратно 4). Процессор останавливается.`);
+
+function riscInitStep(pipe) {
+  return { stage: null, title: L('Program loaded', 'Программа загружена'),
+    text: pipe ? L('Instructions are in the instruction memory, data in the separate data memory (as in the MIPS diagram). In pipelined mode one step is one clock cycle: up to five instructions are processed at the same time, each in its own stage. There is no forwarding, so a data hazard causes stalls; branches are resolved in MEM. Press <b>Step</b>.',
+      'Инструкции находятся в памяти инструкций, данные — в отдельной памяти данных (как на схеме MIPS). В конвейерном режиме один шаг — один такт: одновременно обрабатываются до пяти инструкций, каждая на своей стадии. Обходных путей (forwarding) нет, поэтому конфликт по данным вызывает простой; переходы определяются на стадии MEM. Нажмите <b>Шаг</b>.')
+      : L('Instructions are in the instruction memory, data in the separate data memory (as in the MIPS diagram). PC = 0; every instruction is 4 bytes long, so the PC grows by 4. Each instruction passes the 5 stages IF → ID → EX → MEM → WB. Press <b>Step</b>.',
+        'Инструкции находятся в памяти инструкций, данные — в отдельной памяти данных (как на схеме MIPS). PC = 0; каждая инструкция занимает 4 байта, поэтому PC увеличивается на 4. Каждая инструкция проходит 5 стадий IF → ID → EX → MEM → WB. Нажмите <b>Шаг</b>.'),
+    hl: ['IMEM', 'DMEM'] };
+}
+
+function simRiscSingle() {
+  const prog = S.prog.risc, st = { pc: 0, regs: initRegs(), dmem: S.data.risc.mem.slice() };
+  const steps = [];
+  const emit = o => steps.push(Object.assign({ hl: [], paths: [], bus: {}, changed: [], regR: [], regW: [], memR: null, memW: null, tags: {}, imem: [] }, o, { state: clone(st) }));
+  emit(riscInitStep(false));
+  let n = 0;
+  for (;;) {
+    const idx = st.pc / 4;
+    if (st.pc % 4 || idx < 0 || idx >= prog.length) {
+      emit({ stage: null, title: L('Program finished', 'Программа завершена'),
+        text: L(`PC = ${A32(st.pc)} points past the last instruction — the program is finished. Check the registers and the data memory.`,
+          `PC = ${A32(st.pc)} указывает за последнюю инструкцию — программа завершена. Проверьте регистры и память данных.`) });
+      break;
+    }
+    if (++n > MAX_RISC) {
+      emit({ stage: null, title: L('Step limit reached', 'Достигнут предел шагов'),
+        text: L(`${MAX_RISC} instructions executed — the program probably contains an endless loop.`, `Выполнено ${MAX_RISC} инструкций — вероятно, в программе бесконечный цикл.`) });
+      break;
+    }
+    const r = mkRec(n, idx, st.pc);
+    const tag = s => ({ [s]: { label: `#${n} ${r.asm}`, c: HL } });
+    const im = [{ idx, c: HL }];
+    emit({ stage: 'IF', title: L('IF ① PC → instruction memory, PC + 4', 'IF ① PC → память инструкций, PC + 4'),
+      text: L(`<b>Instruction Fetch.</b> The PC sends the address of the next instruction, <b>${A32(r.pc)}</b>, to the instruction memory. At the same time the Adder calculates PC + 4 = <b>${A32(r.npc)}</b>.`,
+        `<b>Выборка инструкции.</b> PC передаёт адрес следующей инструкции <b>${A32(r.pc)}</b> в память инструкций. Одновременно сумматор (Adder) вычисляет PC + 4 = <b>${A32(r.npc)}</b>.`),
+      hl: ['PC', 'ADDER', 'IMEM', 'H-IF'], paths: [PP('pc_mem', A32(r.pc)), PP('pc_adder', A32(r.pc))], bus: { iaddr: A32(r.pc) }, tags: tag('IF'), imem: im });
+    emit({ stage: 'IF', title: L('IF ② instruction → IF/ID', 'IF ② инструкция → IF/ID'),
+      text: L(`The instruction memory responds with the instruction <b>${hex32(r.word)}</b> = <b>${esc(r.asm)}</b>. It is stored in the IF/ID pipeline register (IR) together with Next SEQ PC = ${A32(r.npc)}.`,
+        `Память инструкций отвечает инструкцией <b>${hex32(r.word)}</b> = <b>${esc(r.asm)}</b>. Она сохраняется в конвейерном регистре IF/ID (IR) вместе с Next SEQ PC = ${A32(r.npc)}.`),
+      hl: ['IMEM', 'ADDER', 'IFID', 'H-IF'], paths: [PP('ir', hex32(r.word)), PP('adder_ifid', A32(r.npc))], bus: { iaddr: A32(r.pc), idata: hex32(r.word) },
+      tags: tag('IF'), imem: im, changed: ['IFID'] });
+    r.a = st.regs[r.rs]; r.b = st.regs[r.rt];
+    emit(Object.assign({ stage: 'ID', title: L('ID: decode and read registers', 'ID: декодирование и чтение регистров'), text: txtID(r),
+      regR: srcR(r), tags: tag('ID'), imem: im, changed: ['IDEX'] }, actID(r)));
+    doEX(r);
+    emit(Object.assign({ stage: 'EX', title: r.op === 'lw' || r.op === 'sw' ? L('EX: address calculation', 'EX: вычисление адреса') : L('EX: execute in the ALU', 'EX: исполнение в АЛУ'),
+      text: txtEX(r), tags: tag('EX'), imem: im, changed: ['EXMEM'] }, actEX(r)));
+    if (!doMEM(r, st.dmem)) {
+      emit({ stage: 'MEM', title: L('MEM: address error', 'MEM: ошибка адреса'), text: memErr(r), hl: ['EXMEM', 'DMEM', 'H-MEM'], paths: [PP('exmem_alu_mem', A32(r.alu))], tags: tag('MEM'), imem: im });
+      break;
+    }
+    const taken = r.op === 'beq' && r.cond;
+    st.pc = taken ? r.target : r.npc;
+    const ch = ['PC', 'MEMWB']; if (r.op === 'sw') ch.push('DMEM');
+    emit(Object.assign({ stage: 'MEM', title: L('MEM: memory access, next PC', 'MEM: доступ к памяти, следующий PC'), text: txtMEM(r, true),
+      bus: memBus(r), memR: r.op === 'lw' ? r.alu / 4 : null, memW: r.op === 'sw' ? r.alu / 4 : null, tags: tag('MEM'), imem: im, changed: ch }, actMEM(r, undefined, true)));
+    doWB(r, st.regs);
+    emit(Object.assign({ stage: 'WB', title: L('WB: write back', 'WB: обратная запись'), text: txtWB(r),
+      regW: r.dest != null && r.dest !== 0 ? [r.dest] : [], tags: tag('WB'), imem: im, changed: r.dest ? ['REG'] : [] }, actWB(r)));
+  }
+  return steps;
+}
+
+/* ---- pipelined mode: cycle-accurate, no forwarding, branch resolved in MEM ---- */
+function simRiscPipe() {
+  const prog = S.prog.risc, st = { pc: 0, regs: initRegs(), dmem: S.data.risc.mem.slice() };
+  const steps = [], insts = []; S.pipeInst = insts;
+  const emit = o => steps.push(Object.assign({ hl: [], paths: [], bus: {}, changed: [], regR: [], regW: [], memR: null, memW: null, tags: {}, imem: [], cycle: 0 }, o, { state: clone(st) }));
+  emit(riscInitStep(true));
+  const valid = pc => pc % 4 === 0 && pc >= 0 && pc / 4 < prog.length;
+  let IFID = null, IDEX = null, EXMEM = null, MEMWB = null, pend = null, seq = 0, cyc = 0, completed = 0;
+  const busy = x => x && !x.bubble;
+  const tagH = r => `<span class="tg" style="background:${r.c}">#${r.seq}</span> <code>${esc(r.asm)}</code>`;
+  for (;;) {
+    cyc++;
+    if (cyc > MAX_CYC) {
+      emit({ stage: null, cycle: cyc - 1, title: L('Cycle limit reached', 'Достигнут предел тактов'),
+        text: L(`${MAX_CYC} clock cycles — the program probably contains an endless loop.`, `${MAX_CYC} тактов — вероятно, в программе бесконечный цикл.`) });
+      break;
+    }
+    const hl = [], paths = [], tags = {}, bus = {}, regR = [], regW = [], changed = [], imem = [], lines = {};
+    let memR = null, memW = null;
+    const cell = (r, s, status) => { r.cells[cyc] = { s, st: status || '' }; };
+    const addA = (a, c) => { a.hl.forEach(h => hl.push({ id: h, c })); paths.push(...a.paths); };
+    const tg = (s, r, status) => {
+      tags[s] = r ? { label: `#${r.seq} ${r.asm}`, c: r.c, status } : { label: '', status };
+      if (r) imem.push({ idx: r.idx, c: r.c });
+    };
+    const bubbleLine = L('bubble (no operation)', '«пузырь» (нет операции)');
+    // WB
+    if (MEMWB) {
+      if (MEMWB.bubble) { tg('WB', null, 'bubble'); lines.WB = bubbleLine; }
+      else {
+        const r = MEMWB; doWB(r, st.regs); addA(actWB(r, r.c), r.c); cell(r, 'WB'); tg('WB', r); completed++;
+        if (r.dest != null && r.dest !== 0) { regW.push(r.dest); changed.push('REG'); }
+        lines.WB = r.dest != null ? L(`${tagH(r)} writes ${D32(r.wb)} → <b>${RN(r.dest)}</b>${r.dest === 0 ? ' (ignored)' : ''}`, `${tagH(r)} записывает ${D32(r.wb)} → <b>${RN(r.dest)}</b>${r.dest === 0 ? ' (игнорируется)' : ''}`)
+          : L(`${tagH(r)} — nothing to write`, `${tagH(r)} — записывать нечего`);
+      }
+    }
+    // MEM
+    let taken = false, errR = null;
+    if (EXMEM) {
+      if (EXMEM.bubble) { tg('MEM', null, 'bubble'); lines.MEM = bubbleLine; }
+      else {
+        const r = EXMEM;
+        if (!doMEM(r, st.dmem)) errR = r;
+        else {
+          taken = r.op === 'beq' && r.cond;
+          addA(actMEM(r, r.c, false), r.c); cell(r, 'MEM'); tg('MEM', r); Object.assign(bus, memBus(r));
+          if (r.op === 'lw') memR = r.alu / 4; if (r.op === 'sw') { memW = r.alu / 4; changed.push('DMEM'); }
+          lines.MEM = r.op === 'lw' ? L(`${tagH(r)} reads Mem[${A32(r.alu)}] = <b>${D32(r.mem)}</b>`, `${tagH(r)} читает Mem[${A32(r.alu)}] = <b>${D32(r.mem)}</b>`)
+            : r.op === 'sw' ? L(`${tagH(r)} writes <b>Mem[${A32(r.alu)}] ← ${D32(r.b)}</b>`, `${tagH(r)} записывает <b>Mem[${A32(r.alu)}] ← ${D32(r.b)}</b>`)
+              : r.op === 'beq' ? (taken ? L(`${tagH(r)} <b>branch taken</b> → PC ← ${A32(r.target)}; the instructions in IF, ID and EX are flushed`, `${tagH(r)} <b>переход выполняется</b> → PC ← ${A32(r.target)}; инструкции в IF, ID и EX сбрасываются`)
+                : L(`${tagH(r)} branch not taken — the pipeline continues`, `${tagH(r)} перехода нет — конвейер продолжает работу`))
+                : L(`${tagH(r)} no memory access, passes ${D32(r.alu)}`, `${tagH(r)} без обращения к памяти, передаёт ${D32(r.alu)}`);
+        }
+      }
+    }
+    if (errR) {
+      emit({ stage: 'PIPE', cycle: cyc, title: L(`Clock cycle ${cyc}: exception`, `Такт ${cyc}: исключение`), text: memErr(errR),
+        hl: [{ id: 'EXMEM', c: errR.c }, { id: 'DMEM', c: errR.c }], paths: [PP('exmem_alu_mem', A32(errR.alu), errR.c)] });
+      break;
+    }
+    // EX
+    let nEXMEM = null;
+    if (IDEX) {
+      if (IDEX.bubble) { nEXMEM = { bubble: true }; tg('EX', null, 'bubble'); lines.EX = bubbleLine; }
+      else {
+        const r = IDEX; doEX(r); addA(actEX(r, r.c), r.c); cell(r, 'EX'); tg('EX', r); nEXMEM = r;
+        lines.EX = isR(r.op) || r.op === 'addi' ? L(`${tagH(r)} ALU: ${D32(r.a)} ${r.op === 'sub' ? '−' : '+'} ${D32(isR(r.op) ? r.b : r.imm)} = <b>${D32(r.alu)}</b>`, `${tagH(r)} АЛУ: ${D32(r.a)} ${r.op === 'sub' ? '−' : '+'} ${D32(isR(r.op) ? r.b : r.imm)} = <b>${D32(r.alu)}</b>`)
+          : r.op === 'beq' ? L(`${tagH(r)} target ${A32(r.target)}, ${RN(r.rs)} ${r.cond ? '=' : '≠'} ${RN(r.rt)}`, `${tagH(r)} адрес перехода ${A32(r.target)}, ${RN(r.rs)} ${r.cond ? '=' : '≠'} ${RN(r.rt)}`)
+            : L(`${tagH(r)} address ${D32(r.a)} + ${D32(r.imm)} = <b>${A32(r.alu)}</b>`, `${tagH(r)} адрес ${D32(r.a)} + ${D32(r.imm)} = <b>${A32(r.alu)}</b>`);
+      }
+    }
+    // ID (hazard detection)
+    let stall = false, nIDEX = null, nIFID = IFID;
+    if (IFID) {
+      const r = IFID;
+      const h = srcR(r).find(s => s !== 0 && ((busy(IDEX) && IDEX.dest === s) || (busy(EXMEM) && EXMEM.dest === s)));
+      if (h !== undefined) {
+        stall = true; nIDEX = { bubble: true }; cell(r, 'ID', 'stall'); tg('ID', r, 'stall');
+        hl.push({ id: 'IFID', c: r.c }, { id: 'H-ID', c: r.c });
+        lines.ID = L(`${tagH(r)} <b>stalled</b>: waits for ${RN(h)} (data hazard, read after write) → a bubble goes to EX`,
+          `${tagH(r)} <b>простаивает</b>: ждёт ${RN(h)} (конфликт по данным «чтение после записи») → в EX уходит «пузырь»`);
+      } else {
+        r.a = st.regs[r.rs]; r.b = st.regs[r.rt];
+        addA(actID(r, r.c), r.c); cell(r, 'ID'); tg('ID', r); nIDEX = r; nIFID = null; regR.push(...srcR(r));
+        lines.ID = L(`${tagH(r)} decoded; reads ${RN(r.rs)} = ${D32(r.a)}${readsRt(r.op) ? `, ${RN(r.rt)} = ${D32(r.b)}` : ''}`,
+          `${tagH(r)} декодирована; читает ${RN(r.rs)} = ${D32(r.a)}${readsRt(r.op) ? `, ${RN(r.rt)} = ${D32(r.b)}` : ''}`);
+      }
+    }
+    // IF
+    let ifR = null;
+    if (!pend && valid(st.pc)) { seq++; pend = mkRec(seq, st.pc / 4, st.pc); pend.cells = {}; insts.push(pend); }
+    if (pend) {
+      const r = pend; ifR = r;
+      bus.iaddr = A32(r.pc); bus.idata = hex32(r.word);
+      if (stall) {
+        cell(r, 'IF', 'stall'); tg('IF', r, 'stall');
+        hl.push({ id: 'PC', c: r.c }, { id: 'IMEM', c: r.c }, { id: 'H-IF', c: r.c });
+        paths.push(PP('pc_mem', A32(r.pc), r.c), PP('ir', hex32(r.word), r.c));
+        lines.IF = L(`${tagH(r)} is held — PC and IF/ID are not updated (stall)`, `${tagH(r)} удерживается — PC и IF/ID не обновляются (простой)`);
+      } else {
+        addA(actIF(r, r.c), r.c); cell(r, 'IF'); tg('IF', r); nIFID = r; pend = null; st.pc += 4; changed.push('PC', 'IFID');
+        lines.IF = L(`fetch ${tagH(r)} from address ${A32(r.pc)}; PC ← ${A32(r.pc + 4)}`, `выборка ${tagH(r)} по адресу ${A32(r.pc)}; PC ← ${A32(r.pc + 4)}`);
+      }
+    }
+    // branch taken → flush the three younger instructions
+    if (taken) {
+      const fl = [ifR, IFID, busy(IDEX) ? IDEX : null].filter(Boolean);
+      fl.forEach(r => { if (r.cells[cyc]) r.cells[cyc].st = 'flush'; });
+      ['IF', 'ID', 'EX'].forEach(s => { if (tags[s] && tags[s].label) tags[s].status = 'flush'; });
+      nIFID = null; nIDEX = null; nEXMEM = null; pend = null; st.pc = EXMEM.target;
+      if (!changed.includes('PC')) changed.push('PC');
+    }
+    MEMWB = EXMEM; EXMEM = nEXMEM; IDEX = nIDEX; IFID = nIFID;
+    const build = lang => '<ul class="plist">' + ['IF', 'ID', 'EX', 'MEM', 'WB'].map(s => `<li><b class="sg">${s}</b>${lines[s] ? lines[s][lang] : '—'}</li>`).join('') + '</ul>';
+    emit({ stage: 'PIPE', cycle: cyc, title: L(`Clock cycle ${cyc}`, `Такт ${cyc}`), text: L(build('en'), build('ru')),
+      hl, paths, bus, tags, regR, regW, memR, memW, changed, imem });
+    if (!busy(IFID) && !busy(IDEX) && !busy(EXMEM) && !busy(MEMWB) && !pend && !valid(st.pc)) {
+      emit({ stage: null, cycle: cyc, title: L('Pipeline empty — program finished', 'Конвейер пуст — программа завершена'),
+        text: L(`${completed} instructions completed in <b>${cyc}</b> clock cycles. Without a pipeline the same instructions would need ${completed} × 5 = <b>${completed * 5}</b> cycles. Stalls (hatched cells) and flushed instructions show where the pipeline lost time.`,
+          `${completed} инструкций выполнено за <b>${cyc}</b> тактов. Без конвейера тем же инструкциям потребовалось бы ${completed} × 5 = <b>${completed * 5}</b> тактов. Простои (заштрихованные клетки) и сброшенные инструкции показывают, где конвейер теряет время.`) });
+      break;
+    }
+  }
+  return steps;
+}
+
+/* ============================================================
+   Diagram builders (SVG, redrawn from the presentation figures)
+   ============================================================ */
+const PATHS = {};   // id -> {pts, t}
+function dPts(pts) { return 'M' + pts.map(p => p.join(',')).join(' L'); }
+function textLines(x, y, txt, cls, lh, extra = '') {
+  const parts = String(txt).split('\n');
+  const y0 = y - (parts.length - 1) * lh / 2;
+  return `<text x="${x}" y="${y0}" class="${cls}" text-anchor="middle" dominant-baseline="central" ${extra}>` +
+    parts.map((p, k) => `<tspan x="${x}" dy="${k ? lh : 0}">${p}</tspan>`).join('') + '</text>';
+}
+
+/* ---------- CISC (slides 3–10) ---------- */
+function buildCISC() {
+  const svg = $('#svg'); svg.setAttribute('viewBox', '0 0 1200 660'); svg.setAttribute('class', 'cisc');
+  Object.keys(PATHS).forEach(k => delete PATHS[k]);
+  const F = (id, t, pts) => PATHS[id] = { t, pts };
+  F('pc_mar', 'a', [[122, 302], [122, 311], [267, 311], [267, 320]]);
+  F('pc_inc', 'a', [[85, 240], [85, 224], [160, 224], [160, 240]]);
+  F('cir_mar', 'a', [[185, 351], [205, 351]]);
+  F('cir_pc', 'a', [[100, 320], [100, 302]]);
+  F('mdr_cir', 'd', [[420, 450], [338, 450], [338, 391], [122, 391], [122, 382]]);
+  F('mar_abus', 'a', [[267, 382], [267, 600], [985, 600], [985, 530]]);
+  F('cu_cbus', 'c', [[100, 500], [100, 640], [950, 640], [950, 530]]);
+  F('ram_mdr', 'd', [[1100, 530], [1100, 560], [520, 560], [520, 475]]);
+  F('mdr_ram', 'd', [[520, 475], [520, 560], [1100, 560], [1100, 530]]);
+  F('acc_alu', 'd', [[620, 222], [732, 222], [732, 290]]);
+  F('mdr_alu', 'd', [[620, 437], [885, 437], [885, 265], [828, 265], [828, 290]]);
+  F('alu_acc', 'd', [[780, 360], [780, 395], [660, 395], [660, 240], [620, 240]]);
+  F('cu_alu', 'c', [[350, 320], [713, 320]]);
+  F('acc_mdr', 'd', [[460, 250], [460, 420]]);
+  F('mdr_acc', 'd', [[460, 420], [460, 250]]);
+  // static wires (arrow: 0 none, 1 end, 2 both)
+  const W = [
+    [[[68, 100], [68, 200]], 0], [[[124, 100], [124, 200]], 0], [[[852, 100], [852, 150], [290, 150], [290, 200]], 0],
+    [[[350, 222], [420, 222]], 0],
+    [PATHS.pc_mar.pts, 1], [PATHS.pc_inc.pts, 1], [PATHS.cir_mar.pts, 1], [PATHS.cir_pc.pts, 1], [PATHS.mdr_cir.pts, 1],
+    [[[267, 382], [267, 600]], 1], [[[100, 500], [100, 640]], 2], [[[520, 475], [520, 560]], 2],
+    [[[950, 530], [950, 640]], 2], [[[985, 600], [985, 530]], 1], [[[1100, 530], [1100, 560]], 2],
+    [PATHS.acc_alu.pts, 1], [PATHS.mdr_alu.pts, 1], [PATHS.alu_acc.pts, 1], [PATHS.cu_alu.pts, 1], [[[460, 250], [460, 420]], 2],
+  ];
+  const el = (id, inner, cls = 'el') => `<g class="${cls}" id="el-${id}" data-tip="${id}">${inner}</g>`;
+  const reg = (id, x, y, w, h, label, fill = '#7fe9f5') => el(id,
+    `<rect class="shape" x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${fill}" stroke="#3b8c99" stroke-width="1.5"/>` +
+    `<text class="lbl" x="${x + 8}" y="${y + 17}" font-weight="600">${label}</text>` +
+    `<text class="val" id="v-${id}" x="${x + w / 2}" y="${y + h - 16}" text-anchor="middle"></text>`);
+  let s = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker></defs>`;
+  // background containers
+  s += el('CPU', `<rect class="shape box" x="10" y="10" width="900" height="520" fill="#d9fdff"/><text class="lbl" x="22" y="36" font-size="18">CPU</text>`);
+  s += el('CU', `<rect class="shape box" x="40" y="200" width="310" height="300" fill="#b9f3fa"/><text class="lbl" x="338" y="222" text-anchor="end" font-weight="700" font-size="16">CU</text>`);
+  s += el('RAM', `<rect class="shape box" x="935" y="10" width="255" height="520" fill="#d9fdff"/><text class="lbl" x="947" y="34" font-size="18">RAM</text>` +
+    `<text x="975" y="56" font-size="12" text-anchor="middle" fill="#334155">${tr(I.addr)}</text><text x="1095" y="56" font-size="12" text-anchor="middle" fill="#334155">${tr(I.data)}</text>`);
+  // buses
+  [['DBUS', 552, I.dataBus], ['ABUS', 592, I.addrBus], ['CBUS', 632, I.ctrlBus]].forEach(([id, y, lab]) => {
+    s += el(id, `<rect class="shape" x="40" y="${y}" width="1150" height="16" rx="3"/><text x="625" y="${y + 13}" font-weight="600">${tr(lab)}</text><text id="v-${id}" x="925" y="${y + 13}" text-anchor="end" font-family="Consolas,monospace" font-size="13" font-weight="700"></text>`, 'el bus');
+  });
+  // wires
+  s += '<g id="wires">' + W.map(([pts, ar]) => `<path class="wire" d="${dPts(pts)}" stroke-width="2.5" ${ar ? 'marker-end="url(#ah)"' : ''} ${ar === 2 ? 'marker-start="url(#ah)"' : ''}/>`).join('') + '</g>';
+  s += '<g id="flows">' + Object.entries(PATHS).map(([id, p]) => `<path class="flow" id="f-${id}" d="${dPts(p.pts)}" stroke-width="6"/>`).join('') + '</g>';
+  // GPRs
+  let g = `<text class="lbl" x="460" y="50" text-anchor="middle" font-weight="600">GPRs</text>`;
+  for (let k = 0; k < 15; k++) g += `<rect class="shape" x="${40 + k * 56}" y="60" width="56" height="40" fill="#b9f3fa" stroke="#3b8c99" stroke-width="1"/><text x="${68 + k * 56}" y="85" text-anchor="middle" font-size="11" fill="#64748b">R${k}</text>`;
+  s += el('GPRS', g);
+  // registers inside CU
+  s += reg('PC', 60, 240, 125, 62, 'PC') + reg('SR', 205, 240, 125, 62, 'SR') + reg('CIR', 60, 320, 125, 62, 'CIR') + reg('MAR', 205, 320, 125, 62, 'MAR');
+  s += el('DEC', `<rect class="shape" x="60" y="400" width="185" height="86" rx="3" fill="#e8fdff" stroke="#3b8c99" stroke-width="1.2" stroke-dasharray="4 3"/>` +
+    `<text class="lbl" x="68" y="418" font-size="12" font-weight="600">${tr(I.decoder)}</text>` +
+    `<text id="v-DEC1" x="68" y="444" font-family="Consolas,monospace" font-size="15"></text><text id="v-DEC2" x="68" y="470" font-family="Consolas,monospace" font-size="15"></text>`);
+  s += reg('ACC', 420, 195, 200, 55, 'ACC') + reg('MDR', 420, 420, 200, 55, 'MBR/MDR');
+  s += el('ALU', `<polygon class="shape" points="700,290 765,290 780,308 795,290 860,290 830,360 730,360" fill="#7fe9f5" stroke="#3b8c99" stroke-width="1.5"/>` +
+    `<text class="lbl" x="780" y="328" text-anchor="middle" font-weight="700">ALU</text><text class="val" id="v-ALU" x="780" y="349" text-anchor="middle" style="font-size:12px"></text>`);
+  // RAM rows
+  for (let k = 0; k < 16; k++) {
+    const y = 66 + k * 28;
+    s += `<g class="ramrow${k < 8 ? ' prog' : ''}" id="ram-${k}" data-tip="RAM"><rect class="shape" x="945" y="${y}" width="60" height="26"/><rect class="shape" x="1010" y="${y}" width="170" height="26"/>` +
+      `<text class="addr" id="ra-${k}" x="975" y="${y + 17}" text-anchor="middle"></text><text id="rv-${k}" x="1018" y="${y + 17}"></text></g>`;
+  }
+  s += '<g id="tokLayer"></g>';
+  svg.innerHTML = s;
+}
+
+/* ---------- RISC / MIPS (slides 14–20) ---------- */
+function buildRISC() {
+  const svg = $('#svg'); svg.setAttribute('viewBox', '0 0 1920 1185'); svg.setAttribute('class', 'risc');
+  Object.keys(PATHS).forEach(k => delete PATHS[k]);
+  const F = (id, t, pts) => PATHS[id] = { t, pts };
+  F('pc_mem', 'a', [[120, 720], [204, 720]]);
+  F('pc_adder', 'a', [[144, 720], [144, 372], [240, 372]]);
+  F('adder_ifid', 'a', [[311, 324], [372, 324], [372, 264], [444, 264]]);
+  F('ir', 'd', [[384, 720], [444, 720]]);
+  F('ifid_npc', 'a', [[504, 264], [840, 264]]);
+  F('rs1', 'i', [[504, 720], [540, 720], [540, 396], [636, 396]]);
+  F('rs2', 'i', [[504, 720], [540, 720], [540, 456], [636, 456]]);
+  F('imm_in', 'i', [[504, 720], [540, 720], [540, 816], [636, 816]]);
+  F('rd', 'i', [[504, 720], [540, 720], [540, 1020], [840, 1020]]);
+  F('regA', 'd', [[779, 480], [804, 480], [804, 672], [840, 672]]);
+  F('regB', 'd', [[779, 560], [818, 560], [818, 888], [840, 888]]);
+  F('imm', 'd', [[757, 816], [840, 816]]);
+  F('idex_npc', 'a', [[900, 264], [1236, 264]]);
+  F('npc_mux', 'a', [[924, 264], [924, 744], [984, 744]]);
+  F('A_mux', 'd', [[900, 672], [984, 672]]);
+  F('A_zero', 'd', [[948, 672], [948, 468], [1008, 468]]);
+  F('imm_mux', 'd', [[900, 816], [984, 816]]);
+  F('B_mux', 'd', [[900, 888], [984, 888]]);
+  F('B_exmem', 'd', [[936, 888], [936, 960], [1188, 960], [1188, 900], [1236, 900]]);
+  F('muxA_alu', 'd', [[1032, 708], [1068, 708]]);
+  F('muxB_alu', 'd', [[1032, 852], [1068, 852]]);
+  F('alu_out', 'd', [[1164, 780], [1236, 780]]);
+  F('zero_out', 'c', [[1105, 468], [1236, 468]]);
+  F('idex_rd', 'i', [[900, 1020], [1236, 1020]]);
+  F('exmem_npc', 'a', [[1296, 264], [1344, 264], [1344, 324], [1440, 324]]);
+  F('exmem_cond', 'c', [[1296, 468], [1464, 468], [1464, 410]]);
+  F('exmem_alu_mem', 'a', [[1296, 780], [1380, 780]]);
+  F('exmem_alu_mux', 'a', [[1332, 780], [1332, 396], [1440, 396]]);
+  F('exmem_alu_wb', 'd', [[1332, 780], [1332, 648], [1632, 648]]);
+  F('exmem_B_mem', 'd', [[1296, 900], [1380, 900]]);
+  F('exmem_rd', 'i', [[1296, 1020], [1632, 1020]]);
+  F('nextpc', 'a', [[1488, 360], [1536, 360], [1536, 216], [24, 216], [24, 720], [60, 720]]);
+  F('mem_out', 'd', [[1560, 840], [1632, 840]]);
+  F('mwb_alu', 'd', [[1692, 648], [1728, 648], [1728, 708], [1764, 708]]);
+  F('mwb_mem', 'd', [[1692, 840], [1728, 840], [1728, 780], [1764, 780]]);
+  F('wbdata', 'd', [[1812, 744], [1872, 744], [1872, 1140], [564, 1140], [564, 516], [636, 516]]);
+  F('wb_rd', 'i', [[1692, 1020], [1740, 1020], [1740, 1104], [588, 1104], [588, 576], [636, 576]]);
+  const ru = S.lang === 'ru';
+  const el = (id, inner, cls = 'el') => `<g class="${cls}" id="el-${id}" data-tip="${id}">${inner}</g>`;
+  const clk = (x, y) => `<polygon points="${x + 2},${y - 2} ${x + 30},${y - 48} ${x + 58},${y - 2}" fill="#8ae234" stroke="#000" stroke-width="4"/>`;
+  const latch = (id, x, y, h, label) => el(id, `<rect class="shape" x="${x}" y="${y}" width="60" height="${h}" fill="#8ae234" stroke="#000" stroke-width="4"/>` + clk(x, y + h) +
+    `<text class="lbl" transform="translate(${x + 30},${y + h / 2}) rotate(90)" text-anchor="middle" dominant-baseline="central">${label}</text>`);
+  const mux = (id, x, y) => el(id, `<polygon class="shape" points="${x},${y} ${x + 48},${y + 24} ${x + 48},${y + 96} ${x},${y + 120}" fill="#d3d7cf" stroke="#000" stroke-width="4"/>` +
+    `<text class="lbl" transform="translate(${x + 24},${y + 60}) rotate(90)" text-anchor="middle" dominant-baseline="central" style="font-size:22px">MUX</text>`);
+  let s = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker></defs>`;
+  // stage headers
+  const H = [['IF', 0, 475, ru ? 'Выборка инструкции' : 'Instruction Fetch'], ['ID', 475, 871, ru ? 'Декодирование\nчтение регистров' : 'Instruction Decode\nRegister Fetch'],
+    ['EX', 871, 1267, ru ? 'Исполнение\nвычисление адреса' : 'Execute\nAddress Calc.'], ['MEM', 1267, 1663, ru ? 'Доступ к памяти' : 'Memory Access'], ['WB', 1663, 1920, ru ? 'Обратная запись' : 'Write Back']];
+  H.forEach(([id, x0, x1, name]) => {
+    const cx = (x0 + x1) / 2;
+    s += el('H-' + id, `<rect class="shape" x="${x0 + 4}" y="2" width="${x1 - x0 - 8}" height="198" rx="10"/>` + textLines(cx, 55, name, 'stgN', 36, id === 'WB' ? 'style="font-size:30px"' : '') +
+      `<text class="stgA" x="${cx}" y="140" text-anchor="middle">${id}</text><text class="tagt" id="tag-${id}" x="${cx}" y="186" text-anchor="middle"></text>`, 'el hdr');
+  });
+  [475, 871, 1267, 1663].forEach(x => s += `<line x1="${x}" y1="12" x2="${x}" y2="168" stroke="#cc0000" stroke-width="4"/>`);
+  // wires (all drawn with arrows like the original figure)
+  s += '<g id="wires">' + Object.values(PATHS).map(p => `<path class="wire" d="${dPts(p.pts)}" stroke-width="4" marker-end="url(#ah)"/>`).join('') + '</g>';
+  [[144, 720], [924, 264], [948, 672], [936, 888], [1332, 780], [1332, 648], [540, 456], [540, 720], [540, 816]].forEach(([x, y]) => s += `<circle cx="${x}" cy="${y}" r="8" fill="#000"/>`);
+  s += '<g id="flows">' + Object.entries(PATHS).map(([id, p]) => `<path class="flow" id="f-${id}" d="${dPts(p.pts)}" stroke-width="11"/>`).join('') + '</g>';
+  // wire labels
+  [[668, 292, 'Next SEQ PC'], [1064, 292, 'Next SEQ PC'], [580, 380, 'RS1'], [580, 440, 'RS2'], [410, 700, 'IR'], [800, 800, 'Imm'], [1166, 424, 'Branch'], [1166, 452, 'taken'],
+    [1468, 240, 'Next PC'], [1778, 1170, 'WB Data']].forEach(([x, y, t]) => s += `<text class="wlbl" x="${x}" y="${y}" text-anchor="middle">${t}</text>`);
+  // blocks
+  s += el('PC', `<rect class="shape" x="60" y="600" width="60" height="240" fill="#8ae234" stroke="#000" stroke-width="4"/>` + clk(60, 840) +
+    `<text class="lbl" x="90" y="720" text-anchor="middle" dominant-baseline="central">PC</text><text class="val" id="v-PC" x="90" y="885" text-anchor="middle" style="font-size:26px;font-weight:700"></text>`);
+  s += el('ADDER', `<polygon class="shape" points="240,240 311,276 311,372 240,408 240,336 262,324 240,312" fill="#729fcf" stroke="#000" stroke-width="4"/>` +
+    `<text class="lbl" transform="translate(284,324) rotate(90)" text-anchor="middle" dominant-baseline="central" style="font-size:${ru ? 20 : 24}px">${ru ? 'Сумматор' : 'Adder'}</text>`);
+  s += el('IMEM', `<rect class="shape" x="204" y="600" width="180" height="240" fill="#cc0000" stroke="#000" stroke-width="4"/>` + textLines(294, 690, ru ? 'Память\nинструкций' : 'Instruction\nMemory', 'lbl', 30, 'style="font-size:24px"') +
+    `<text class="val" id="v-IMEM" x="294" y="800" text-anchor="middle" style="font-size:22px;fill:#fff;font-weight:700"></text>`);
+  s += latch('IFID', 444, 240, 840, 'IF / ID');
+  s += el('REG', `<rect class="shape" x="636" y="372" width="143" height="228" fill="#8ae234" stroke="#000" stroke-width="4"/>` + textLines(707, 486, ru ? 'Регистро-\nвый файл' : 'Register\nFile', 'lbl', 32, 'style="font-size:25px"'));
+  s += el('SE', `<ellipse class="shape" cx="697" cy="816" rx="60" ry="90" fill="#edd400" stroke="#000" stroke-width="4"/>` + textLines(697, 816, ru ? 'Знак.\nрасшир.' : 'Sign\nExtend', 'lbl', 32, 'style="font-size:23px"'));
+  s += latch('IDEX', 840, 240, 840, 'ID / EX');
+  s += el('ZERO', `<rect class="shape" x="1008" y="432" width="97" height="72" fill="#f57900" stroke="#000" stroke-width="4"/><text class="lbl" x="1056" y="468" text-anchor="middle" dominant-baseline="central">Zero?</text>`);
+  s += mux('MUXA', 984, 648) + mux('MUXB', 984, 792);
+  s += el('ALU', `<polygon class="shape" points="1068,672 1164,720 1164,840 1068,888 1068,816 1092,804 1092,756 1068,744" fill="#729fcf" stroke="#000" stroke-width="4"/><text class="lbl" x="1128" y="780" text-anchor="middle" dominant-baseline="central">ALU</text>`);
+  s += latch('EXMEM', 1236, 252, 840, 'EX / MEM');
+  s += mux('MUXPC', 1440, 300);
+  s += el('DMEM', `<rect class="shape" x="1380" y="720" width="180" height="240" fill="#cc0000" stroke="#000" stroke-width="4"/>` + textLines(1470, 810, ru ? 'Память\nданных' : 'Data\nMemory', 'lbl', 30, 'style="font-size:24px"') +
+    `<text class="val" id="v-DMEM" x="1470" y="910" text-anchor="middle" style="font-size:22px;fill:#fff;font-weight:700"></text>`);
+  s += latch('MEMWB', 1632, 240, 840, 'MEM / WB');
+  s += mux('MUXWB', 1764, 684);
+  s += '<g id="tokLayer"></g>';
+  svg.innerHTML = s;
+}
+
+/* ============================================================
+   Rendering of a step
+   ============================================================ */
+let animGen = 0;
+const DUR = [1700, 1150, 800, 500, 260];
+const dur = () => DUR[S.speed - 1];
+
+function placeTokens(paths, animate) {
+  const layer = $('#tokLayer'); if (!layer) return Promise.resolve(true);
+  layer.innerHTML = '';
+  const gen = ++animGen;
+  const big = S.cpu === 'risc';
+  const toks = [];
+  paths.forEach(p => {
+    const f = document.getElementById('f-' + p.id); if (!f || !p.v) return;
+    const def = PATHS[p.id];
+    const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'tok');
+    const r = document.createElementNS(NS, 'rect'); const t = document.createElementNS(NS, 'text');
+    t.textContent = fmtTokens(p.v); g.append(r, t); layer.append(g);
+    const bb = t.getBBox(); const w = bb.width + (big ? 18 : 10), h = bb.height + (big ? 6 : 3);
+    r.setAttribute('x', -w / 2); r.setAttribute('y', -h / 2); r.setAttribute('width', w); r.setAttribute('height', h); r.setAttribute('rx', h / 2);
+    r.setAttribute('fill', p.c || TYPE_COL[def.t]);
+    const len = f.getTotalLength(); const pts = def.pts, a = pts[pts.length - 2], b = pts[pts.length - 1];
+    const horiz = Math.abs(a[1] - b[1]) < 1;
+    const rest = Math.max(len * 0.5, len - ((horiz ? w / 2 : h / 2) + (big ? 10 : 5)));
+    toks.push({ g, f, rest });
+  });
+  const put = (k) => toks.forEach(o => { const pt = o.f.getPointAtLength(o.rest * k); o.g.setAttribute('transform', `translate(${pt.x},${pt.y})`); });
+  if (!animate || !toks.length) { put(1); return Promise.resolve(true); }
+  put(0);
+  return new Promise(res => {
+    const t0 = performance.now(), D = dur();
+    const frame = now => {
+      if (gen !== animGen) return res(false);
+      const k = Math.min(1, (now - t0) / D), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      put(e);
+      if (k < 1) requestAnimationFrame(frame); else res(true);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+function applyHL(step) {
+  document.querySelectorAll('#svg .el').forEach(e => { e.classList.remove('hl', 'chg'); e.style.removeProperty('--hc'); });
+  document.querySelectorAll('#svg .flow').forEach(f => { f.classList.remove('on'); f.style.removeProperty('--fc'); });
+  step.hl.forEach(h => {
+    const id = typeof h === 'string' ? h : h.id, c = typeof h === 'string' ? HL : h.c;
+    const e = document.getElementById('el-' + id); if (e) { e.classList.add('hl'); e.style.setProperty('--hc', c); }
+  });
+  step.paths.forEach(p => { const f = document.getElementById('f-' + p.id); if (f) { f.classList.add('on'); f.style.setProperty('--fc', p.c || TYPE_COL[PATHS[p.id].t]); } });
+}
+function setV(id, txt) { const e = document.getElementById('v-' + id); if (e) e.textContent = txt; }
+
+function renderStateCISC(st, step, after) {
+  setV('PC', fmtNum(st.pc, 4, 0)); setV('MAR', fmtNum(st.mar, 4, 0)); setV('CIR', bin8(st.cir));
+  setV('MDR', st.mdrI ? bin8(st.mdr) : fmtNum(st.mdr, 8, 1)); setV('ACC', fmtNum(st.acc, 8, 1));
+  setV('SR', `Z=${st.z} N=${st.n} V=${st.v}`); setV('ALU', fmtTokens(st.alu));
+  if (st.dec) {
+    const ok = st.dec.op < C_OPS.length;
+    setV('DEC1', `${tr(I.opcode)} ${bin(st.dec.op, 4)} → ${ok ? C_OPS[st.dec.op] : '???'}`);
+    setV('DEC2', ok && st.dec.op !== 0 ? `${tr(I.operand)} ${bin(st.dec.a, 4)} → ${fmtNum(st.dec.a, 4, 0)}` : '');
+  } else { setV('DEC1', ''); setV('DEC2', ''); }
+  for (let k = 0; k < 16; k++) {
+    document.getElementById('ra-' + k).textContent = fmtNum(k, 4, 0);
+    const w = st.ram[k];
+    document.getElementById('rv-' + k).textContent = k < 8 ? `${bin8(w)}  ${asmC(w)}` : fmtNum(w, 8, 1);
+    const row = document.getElementById('ram-' + k);
+    row.classList.remove('sel', 'read', 'write', 'pc');
+    if (k === st.pc) row.classList.add('pc');
+  }
+  if (step.ram) document.getElementById('ram-' + step.ram.a).classList.add(step.ram.m);
+  const b = step.bus || {};
+  setV('ABUS', b.addr ? '= ' + fmtTokens(b.addr) : ''); setV('DBUS', b.data ? '= ' + fmtTokens(b.data) : ''); setV('CBUS', b.ctrl ? '= ' + b.ctrl : '');
+  if (after) step.changed.forEach(id => {
+    const e = id.startsWith('ram') ? document.getElementById('ram-' + id.slice(3)) : document.getElementById('el-' + id);
+    if (e) { e.classList.remove('chg'); void e.getBBox(); e.classList.add('chg'); }
+  });
+}
+
+function renderStateRISC(st, step, after) {
+  setV('PC', 'PC = ' + fmtNum(st.pc, 32, 0));
+  const ifTag = step.tags && step.tags.IF;
+  const ii = step.imem && step.imem.length ? step.imem.find(x => true) : null;
+  setV('IMEM', ''); setV('DMEM', '');
+  if (step.bus && step.bus.iaddr) setV('IMEM', `[${fmtTokens(step.bus.iaddr)}]`);
+  if (step.bus && step.bus.daddr) setV('DMEM', `[${fmtTokens(step.bus.daddr)}]`);
+  // stage tags
+  ['IF', 'ID', 'EX', 'MEM', 'WB'].forEach(s => {
+    const e = document.getElementById('tag-' + s); if (!e) return;
+    const t = step.tags && step.tags[s];
+    if (!t) { e.textContent = ''; return; }
+    let label = t.label;
+    if (t.status === 'bubble') label = '○ ' + tr(I.bubble);
+    else if (t.status === 'stall') label += ' ⏸';
+    else if (t.status === 'flush') label += ' ✕';
+    if (label.length > 26) label = label.slice(0, 25) + '…';
+    e.textContent = label; e.setAttribute('fill', t.status === 'bubble' ? '#94a3b8' : (t.c || HL));
+  });
+  // register file
+  const rr = step.regR || [], rw = after ? (step.regW || []) : [];
+  $('#regTbl').innerHTML = `<tr><th>${tr(I.reg)}</th><th>${tr(I.no)}</th><th>${tr(I.value)}</th></tr>` +
+    REGS.map(([n, name]) => `<tr class="${rw.includes(n) ? 'wr' : rr.includes(n) ? 'rd' : ''}"><td class="m">${name}</td><td class="m">${n}</td><td class="m">${fmtNum(st.regs[n], 32, 1)}</td></tr>`).join('');
+  $('#dmemTbl').innerHTML = `<tr><th>${tr(I.addr)}</th><th>${tr(I.value)}</th></tr>` +
+    st.dmem.map((v, k) => `<tr class="${after && step.memW === k ? 'wr' : step.memR === k || step.memW === k ? 'rd' : ''}"><td class="m">${fmtNum(k * 4, 32, 0)}</td><td class="m">${fmtNum(v, 32, 1)}</td></tr>`).join('');
+  const marks = {}; (step.imem || []).forEach(m => { marks[m.idx] = m.c; });
+  $('#imemTbl').innerHTML = `<tr><th>${tr(I.addr)}</th><th>hex</th><th>${tr(I.instr)}</th></tr>` +
+    S.prog.risc.map((ins, k) => `<tr class="${marks[k] ? 'cur' : ''}" style="${marks[k] ? `--rc:${marks[k]}` : ''}"><td class="m">${fmtNum(k * 4, 32, 0)}${st.pc === k * 4 ? ' ◀PC' : ''}</td><td class="m">${hex32(encR(ins))}</td><td class="m">${esc(asmR(ins))}</td></tr>`).join('');
+  if (after) step.changed.forEach(id => { const e = document.getElementById('el-' + id); if (e) { e.classList.remove('chg'); void e.getBBox(); e.classList.add('chg'); } });
+}
+
+function renderState(st, step, after) { (S.cpu === 'cisc' ? renderStateCISC : renderStateRISC)(st, step, after); }
+
+function renderBus(step) {
+  const b = step.bus || {};
+  const row = (name, val, col, dir) => `<div class="busrow ${val ? 'on' : ''}" style="--bc:${col}"><span class="bn">${tr(name)}</span><span class="bv">${val ? esc(fmtTokens(val)) : '—'}</span>${val && dir ? `<span class="bd">${tr(dir)}</span>` : ''}</div>`;
+  if (S.cpu === 'cisc') {
+    $('#busTitle').textContent = tr(I.busCisc);
+    $('#busMon').innerHTML = row(I.addrBus, b.addr, TYPE_COL.a, I.cpu2ram) + row(I.dataBus, b.data, TYPE_COL.d, b.dir === 'w' ? I.cpu2ram : I.ram2cpu) + row(I.ctrlBus, b.ctrl, TYPE_COL.c, I.cpu2ram);
+  } else {
+    $('#busTitle').textContent = tr(I.busRisc);
+    $('#busMon').innerHTML = `<div class="busgrp">${tr(I.imemIf)}</div>` + row(I.addr, b.iaddr, TYPE_COL.a, I.cpu2mem) + row(I.instr, b.idata, TYPE_COL.d, I.mem2cpu) +
+      `<div class="busgrp">${tr(I.dmemIf)}</div>` + row(I.addr, b.daddr, TYPE_COL.a, I.cpu2mem) +
+      row(b.ddir === 'w' ? I.wdata : I.rdata, b.ddata, TYPE_COL.d, b.ddir === 'w' ? I.cpu2mem : I.mem2cpu) + row(I.control, b.dctrl, TYPE_COL.c, I.cpu2mem);
+  }
+}
+
+function renderStageBar(step) {
+  const bar = $('#stageBar');
+  if (S.cpu === 'risc' && S.pipe) {
+    bar.innerHTML = `<span class="chip on">${tr(I.cycle)} ${step.cycle || 0}</span>`; return;
+  }
+  const list = S.cpu === 'cisc' ? ['fetch', 'decode', 'operand', 'execute', 'store'] : ['IF', 'ID', 'EX', 'MEM', 'WB'];
+  const cur = list.indexOf(step.stage);
+  bar.innerHTML = list.map((s, k) => `<span class="chip ${k === cur ? 'on' : (cur > -1 && k < cur ? 'done' : '')}">${tr(I['st_' + s])}</span>`).join('<span style="color:#cbd5e1">→</span>');
+}
+
+function renderLogCurrent() {
+  const lis = document.querySelectorAll('#log li');
+  lis.forEach(li => li.classList.remove('cur'));
+  const li = lis[S.idx]; if (li) { li.classList.add('cur'); const box = $('#log'); if (li.offsetTop < box.scrollTop || li.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = li.offsetTop - box.clientHeight / 2; }
+}
+function renderLog() {
+  $('#log').innerHTML = S.steps.map((st, k) => `<li data-k="${k}"><span class="n">${k}</span><span>${esc(fmtTokens(tr(st.title)))}</span></li>`).join('');
+  renderLogCurrent();
+}
+
+function renderChart() {
+  const card = $('#chartCard');
+  if (!(S.cpu === 'risc' && S.pipe)) { card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  const cur = S.steps[S.idx].cycle || 0;
+  const maxC = Math.max(1, ...S.steps.map(s => s.cycle || 0));
+  let h = `<table class="pc"><tr><th class="lab"></th>${Array.from({ length: maxC }, (_, k) => `<th class="${k + 1 === cur ? 'curc' : ''}">${k + 1}</th>`).join('')}</tr>`;
+  S.pipeInst.forEach(r => {
+    const first = Math.min(...Object.keys(r.cells).map(Number));
+    if (first > cur) return;
+    h += `<tr><td class="lab"><span class="tg" style="background:${r.c}">#${r.seq}</span> ${esc(r.asm)}</td>`;
+    for (let c = 1; c <= maxC; c++) {
+      const x = c <= cur ? r.cells[c] : null;
+      h += x ? `<td class="s-${x.s} ${x.st} ${c === cur ? 'curc' : ''}" title="${x.st ? tr(I[x.st]) : ''}">${x.s}</td>` : '<td></td>';
+    }
+    h += '</tr>';
+  });
+  $('#chartWrap').innerHTML = h + '</table>';
+  const wrap = $('#chartWrap'); const th = wrap.querySelector('th.curc'); if (th) wrap.scrollLeft = Math.max(0, th.offsetLeft - 190 - (wrap.clientWidth - 190) / 2);
+  $('#chartLegend').innerHTML = `<span style="--c:repeating-linear-gradient(45deg,#fff,#fff 3px,#94a3b8 3px,#94a3b8 6px)">${tr(I.stall)}</span><span style="--c:#cbd5e1">✕ ${tr(I.flush)}</span>`;
+}
+
+function renderInfo(step) {
+  $('#stTitle').textContent = fmtTokens(tr(step.title));
+  $('#stText').innerHTML = fmtTokens(tr(step.text));
+  $('#counter').textContent = `${tr(I.stepOf)} ${S.idx} ${tr(I.of)} ${S.steps.length - 1}`;
+  $('#bBack').disabled = S.idx === 0; $('#bStep').disabled = S.idx >= S.steps.length - 1;
+  renderStageBar(step); renderBus(step); renderLogCurrent(); renderChart();
+}
+
+async function show(i, animate) {
+  i = Math.max(0, Math.min(S.steps.length - 1, i));
+  const prev = S.idx; S.idx = i;
+  const step = S.steps[i];
+  renderInfo(step);
+  applyHL(step);
+  if (animate && i === prev + 1) {
+    renderState(S.steps[prev].state, step, false);
+    const ok = await placeTokens(step.paths, true);
+    if (!ok) return false;
+  } else placeTokens(step.paths, false);
+  renderState(step.state, step, true);
+  return true;
+}
+
+/* ============================================================
+   Left panel: editor & data
+   ============================================================ */
+function opt(v, label, sel) { return `<option value="${v}" ${String(v) === String(sel) ? 'selected' : ''}>${label}</option>`; }
+function regSel(f, v) { return `<select data-f="${f}">${REGS.map(([n, name]) => opt(n, name, v)).join('')}</select>`; }
+function immIn(f, v, min, max, step = 1) { return `<input type="number" data-f="${f}" value="${v}" min="${min}" max="${max}" step="${step}">`; }
+
+function renderEditor() {
+  const box = $('#progList'); const prog = S.prog[S.cpu]; let h = '';
+  prog.forEach((ins, k) => {
+    h += `<div class="prow" data-k="${k}"><span class="paddr">${S.cpu === 'cisc' ? k : k * 4}</span>`;
+    if (S.cpu === 'cisc') {
+      h += `<select data-f="op">${C_OPS.slice(1).concat('HALT').map(o => opt(o, o, ins.op)).join('')}</select>`;
+      if (ins.op !== 'HALT') h += `<select data-f="a">${Array.from({ length: 16 }, (_, a) => opt(a, a, ins.a)).join('')}</select>`;
+    } else {
+      h += `<select data-f="op">${R_OPS.map(o => opt(o, o, ins.op)).join('')}</select>`;
+      if (isR(ins.op)) h += regSel('rd', ins.rd) + ',' + regSel('rs', ins.rs) + ',' + regSel('rt', ins.rt);
+      else if (ins.op === 'addi') h += regSel('rt', ins.rt) + ',' + regSel('rs', ins.rs) + ',' + immIn('imm', ins.imm, -999, 999);
+      else if (ins.op === 'beq') h += regSel('rs', ins.rs) + ',' + regSel('rt', ins.rt) + ',' + immIn('imm', ins.imm, -6, 6);
+      else h += regSel('rt', ins.rt) + ',' + immIn('imm', ins.imm, 0, 28, 4) + '(' + regSel('rs', ins.rs) + ')';
+    }
+    h += `<button class="del" title="✕">✕</button></div>`;
+  });
+  box.innerHTML = h;
+  $('#addBtn').disabled = prog.length >= 6;
+  // ISA reference
+  const list = ISA[S.cpu];
+  $('#isaList').innerHTML = list.map(([a, b]) => `<li><code>${a}</code><span>${tr(b)}</span></li>`).join('') + `<li class="hint" style="margin-top:4px">${tr(ISA[S.cpu + 'Note'])}</li>`;
+}
+function renderDataEd() {
+  const ed = $('#dataEd');
+  if (S.cpu === 'cisc') {
+    $('#dataTitle').textContent = tr(I.dataCisc);
+    ed.innerHTML = '<div class="dgrid">' + S.data.cisc.map((v, k) => `<label>RAM[${k + 8}] <input type="number" data-d="${k}" value="${v}" min="-128" max="127"></label>`).join('') + '</div>';
+  } else {
+    $('#dataTitle').textContent = tr(I.dataRisc);
+    ed.innerHTML = `<div class="sub" style="margin-top:0">${tr(I.dataMem)}</div><div class="dgrid">` + S.data.risc.mem.map((v, k) => `<label>Mem[${k * 4}] <input type="number" data-m="${k}" value="${v}"></label>`).join('') + '</div>' +
+      `<div class="sub">${tr(I.regsInit)}</div><div class="dgrid">` + REGS.slice(1).map(([n, name]) => `<label>${name} <input type="number" data-r="${n}" value="${S.data.risc.regs[n] | 0}"></label>`).join('') + '</div>';
+  }
+}
+let reloadT = null;
+function reloadSoon() { clearTimeout(reloadT); reloadT = setTimeout(loadSim, 150); }
+
+$('#progList').addEventListener('change', e => {
+  const row = e.target.closest('.prow'); if (!row) return;
+  const k = +row.dataset.k, f = e.target.dataset.f, ins = S.prog[S.cpu][k];
+  if (f === 'op') {
+    ins.op = e.target.value;
+    if (S.cpu === 'risc') { if (ins.op === 'lw' || ins.op === 'sw') ins.imm = Math.max(0, Math.min(28, ins.imm - ins.imm % 4)); if (ins.op === 'beq') ins.imm = Math.max(-6, Math.min(6, ins.imm)); }
+    renderEditor();
+  } else if (f === 'imm') {
+    let v = parseInt(e.target.value, 10) || 0;
+    const mn = +e.target.min, mx = +e.target.max; v = Math.max(mn, Math.min(mx, v)); e.target.value = v; ins.imm = v;
+  } else ins[f] = +e.target.value;
+  markCustom(); loadSim();
+});
+$('#progList').addEventListener('click', e => {
+  if (!e.target.classList.contains('del')) return;
+  const k = +e.target.closest('.prow').dataset.k; const p = S.prog[S.cpu];
+  if (p.length <= 1) return;
+  p.splice(k, 1); renderEditor(); markCustom(); loadSim();
+});
+$('#addBtn').addEventListener('click', () => {
+  const p = S.prog[S.cpu]; if (p.length >= 6) return;
+  p.push(S.cpu === 'cisc' ? { op: 'LOAD', a: 8 } : normR({ op: 'addi', rt: 8, rs: 0, imm: 1 }));
+  renderEditor(); markCustom(); loadSim();
+});
+$('#dataEd').addEventListener('input', e => {
+  const t = e.target; let v = parseInt(t.value, 10); if (isNaN(v)) return;
+  if (t.dataset.d !== undefined) { v = Math.max(-128, Math.min(127, v)); S.data.cisc[+t.dataset.d] = v; }
+  else if (t.dataset.m !== undefined) S.data.risc.mem[+t.dataset.m] = v | 0;
+  else if (t.dataset.r !== undefined) S.data.risc.regs[+t.dataset.r] = v | 0;
+  markCustom(); reloadSoon();
+});
+function markCustom() { const sel = $('#presetSel'); if (sel.value !== 'custom') { renderPresetSel(true); } }
+function renderPresetSel(custom) {
+  const sel = $('#presetSel');
+  sel.innerHTML = PRESETS[S.cpu].map((p, k) => opt(k, tr(p.name), custom ? -1 : S.preset[S.cpu])).join('') + (custom ? `<option value="custom" selected>${S.lang === 'ru' ? '— своя программа —' : '— custom program —'}</option>` : '');
+}
+$('#presetSel').addEventListener('change', e => {
+  if (e.target.value === 'custom') return;
+  loadPreset(S.cpu, +e.target.value); renderPresetSel(false); renderEditor(); renderDataEd(); loadSim();
+});
+
+/* ============================================================
+   Main wiring
+   ============================================================ */
+function loadSim() {
+  stopPlay();
+  S.steps = S.cpu === 'cisc' ? simCISC() : (S.pipe ? simRiscPipe() : simRiscSingle());
+  S.idx = 0;
+  renderLog();
+  show(0, false);
+}
+function buildDiagram() {
+  if (S.cpu === 'cisc') buildCISC(); else buildRISC();
+  const lg = $('#legend');
+  lg.innerHTML = (S.cpu === 'risc' && S.pipe) ? `<span style="--c:linear-gradient(90deg,${INST_COL.join(',')})">${tr(I.legPipe)}</span>`
+    : `<span style="--c:${TYPE_COL.a}">${tr(I.legA)}</span><span style="--c:${TYPE_COL.d}">${tr(I.legD)}</span><span style="--c:${TYPE_COL.c}">${tr(I.legC)}</span>` +
+      (S.cpu === 'risc' ? `<span style="--c:${TYPE_COL.i}">${tr(I.legI)}</span>` : '') + `<span style="--c:${HL}">${S.lang === 'ru' ? 'активный блок' : 'active block'}</span>`;
+}
+function applyI18n() {
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll('[data-i18n]').forEach(e => { e.innerHTML = tr(I[e.dataset.i18n]); });
+  $('#cpuHint').textContent = tr(S.cpu === 'cisc' ? I.hintCisc : I.hintRisc);
+  $('#kbdHint').innerHTML = tr(I.kbd);
+  $('#gloss').innerHTML = (S.cpu === 'cisc' ? GLOSS : GLOSS_R).map(([a, b]) => `<li><b>${a}</b> ${tr(b)}</li>`).join('');
+  updatePlayBtn();
+}
+function syncSegs() {
+  document.querySelectorAll('#cpuSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.cpu));
+  document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.lang));
+  document.querySelectorAll('#fmtSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.fmt));
+  $('#pipeWrap').classList.toggle('hidden', S.cpu !== 'risc');
+  ['#regCard', '#dmemCard', '#imemCard'].forEach(s => $(s).classList.toggle('hidden', S.cpu !== 'risc'));
+  $('#pipeChk').checked = S.pipe;
+}
+function fullRender(resim) {
+  syncSegs(); applyI18n(); buildDiagram();
+  const custom = $('#presetSel').value === 'custom';
+  renderPresetSel(custom && !resim); renderEditor(); renderDataEd();
+  if (resim) loadSim(); else { renderLog(); show(S.idx, false); }
+}
+
+$('#cpuSeg').addEventListener('click', e => { const v = e.target.dataset.v; if (!v || v === S.cpu) return; S.cpu = v; fullRender(true); });
+$('#langSeg').addEventListener('click', e => { const v = e.target.dataset.v; if (!v || v === S.lang) return; S.lang = v; try { localStorage.setItem('fde.lang', v); } catch (e) {} stopPlay(); fullRender(false); });
+$('#fmtSeg').addEventListener('click', e => { const v = e.target.dataset.v; if (!v) return; S.fmt = v; syncSegs(); renderLog(); show(S.idx, false); });
+$('#pipeChk').addEventListener('change', e => { S.pipe = e.target.checked; buildDiagram(); loadSim(); });
+
+/* playback */
+function updatePlayBtn() { $('#bPlay').textContent = tr(S.playing ? I.pause : I.play); }
+function stopPlay() { S.playing = false; updatePlayBtn(); }
+async function play() {
+  if (S.idx >= S.steps.length - 1) await show(0, false);
+  S.playing = true; updatePlayBtn();
+  while (S.playing && S.idx < S.steps.length - 1) {
+    const ok = await show(S.idx + 1, true);
+    if (!ok || !S.playing) break;
+    await sleep(Math.max(250, dur() * 0.7));
+  }
+  S.playing = false; updatePlayBtn();
+}
+$('#bStep').addEventListener('click', () => { stopPlay(); if (S.idx < S.steps.length - 1) show(S.idx + 1, true); });
+$('#bBack').addEventListener('click', () => { stopPlay(); show(S.idx - 1, false); });
+$('#bReset').addEventListener('click', () => { stopPlay(); show(0, false); });
+$('#bPlay').addEventListener('click', () => { if (S.playing) stopPlay(); else play(); });
+$('#speed').addEventListener('input', e => { S.speed = +e.target.value; });
+$('#log').addEventListener('click', e => { const li = e.target.closest('li'); if (li) { stopPlay(); show(+li.dataset.k, false); } });
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); $('#bStep').click(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); $('#bBack').click(); }
+  else if (e.key === ' ') { e.preventDefault(); $('#bPlay').click(); }
+  else if (e.key === 'Home') { e.preventDefault(); $('#bReset').click(); }
+});
+/* tooltips */
+const tip = $('#tip');
+$('#svg').addEventListener('mousemove', e => {
+  const t = e.target.closest('[data-tip]');
+  const k = t && t.dataset.tip; const txt = k && TIPS[k];
+  if (!txt) { tip.style.display = 'none'; return; }
+  tip.textContent = tr(txt); tip.style.display = 'block';
+  tip.style.left = Math.min(window.innerWidth - 310, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+});
+$('#svg').addEventListener('mouseleave', () => tip.style.display = 'none');
+
+/* start */
+loadPreset('cisc', 0); loadPreset('risc', 0);
+fullRender(true);
+</script>
+</body>
+</html>
