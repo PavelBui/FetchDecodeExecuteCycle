@@ -1,5 +1,7 @@
 # Fetch–Decode–Execute Cycle Simulator
 
+**English** | [Русский](README.ru.md)
+
 Interactive step-by-step model of how a processor handles instructions — for the course *Introduction to Digital Technology*.
 
 **Live demo:** https://pavelbui.github.io/FetchDecodeExecuteCycle/
